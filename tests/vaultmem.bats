@@ -5117,3 +5117,22 @@ lint_rejects() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"owners= globs=/src/**"* ]]
 }
+
+# --- CRLF notes keep their frontmatter -----------------------------------------
+
+@test "CRLF notes: sessions, projects, next, and promote read their frontmatter" {
+  mkdir -p "$OBS_FLO/Sessions/s1" "$OBS_FLO/Projects" "$OBS_FLO/Tasks"
+  printf -- '---\r\nthread: s1\r\nstatus: parked\r\nproject: Alpha\r\nupdated: %s\r\naliases: [s1]\r\n---\r\n# s1\r\n' "$(days_ago 1)" >"$OBS_FLO/Sessions/s1/_index.md"
+  printf -- '---\r\ntype: project\r\nstatus: active\r\nupdated: 2026-12-17\r\n---\r\n# Alpha\r\n## Sessions\r\n- [[s1]] — x (status: parked)\r\n' >"$OBS_FLO/Projects/Alpha.md"
+  printf -- '---\r\nstatus: next\r\nproject: Alpha\r\nupdated: 2026-12-17\r\n---\r\n# Do thing\r\n' >"$OBS_FLO/Tasks/t1.md"
+  run "$OM" -v flo sessions
+  [[ "$output" == *"s1("*"parked)"* ]]
+  run "$OM" -v flo projects
+  [[ "$output" == *"Alpha"*"[active]"* ]]
+  run "$OM" -v flo next
+  [[ "$output" == *"t1"*"[next]"* ]]
+  run "$OM" -v flo task t1 --promote --apply
+  [ "$status" -eq 0 ]
+  grep -q '^status: active' "$OBS_FLO/Tasks/t1.md"
+  grep -q '^session: t1' "$OBS_FLO/Tasks/t1.md"
+}

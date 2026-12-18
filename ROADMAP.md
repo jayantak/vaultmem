@@ -103,7 +103,7 @@ regression test). Rough priority order.
   first status-like token rather than the row's trailing one.
 - [ ] B23. Capitalized statuses (`Done`, `Active`, `Next`) vanish from
   `sessions`/`next`/`groom` while `doctor` lowercases and reports clean.
-- [ ] B24. CRLF notes: frontmatter fence `---\r` never matches, so every
+- [x] B24. CRLF notes: frontmatter fence `---\r` never matches, so every
   field reads empty.
 - [ ] B25. A `# comment` line inside frontmatter is read as the H1
   (`_h1_glyph`, task titles).
