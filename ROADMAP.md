@@ -71,11 +71,11 @@ regression test). Rough priority order.
   command hard-codes `Sessions/`.
 
 ### Graph and search
-- [ ] B9. Whole-vault `dangling` never prints the source note: `_resolve_path`
+- [x] B9. Whole-vault `dangling` never prints the source note: `_resolve_path`
   reads into an undeclared `f`, clobbering the caller's loop variable.
 - [ ] B10. `backlinks` builds its regex from the raw note name (parentheses,
   `+` etc. break it); misses inline `aliases: [A, B]` and `[[X\|alias]]`.
-- [ ] B11. `_resolve_path`: `find -iname "$base.md" | head -1` ignores the
+- [x] B11. `_resolve_path`: `find -iname "$base.md" | head -1` ignores the
   folder part of `[[A/Note]]` and treats `[`, `*`, `?` in names as globs.
 - [ ] B12. `--format json`: control characters are not escaped, and a `:` in
   a file path breaks the file/line split.

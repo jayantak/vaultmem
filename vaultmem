@@ -2839,13 +2839,25 @@ _resolve_path() {
 			return 0
 		} ;; esac # attachment w/ ext
 	done
-	for r in "${roots[@]}"; do # 2) basename (case-insensitive)
-		hit=$(find "$r" -type f -iname "$base.md" -not -path '*/Templates/*' -not -path '*/Projects/_archive/*' 2>/dev/null | head -1)
-		[ -n "$hit" ] && {
-			printf '%s\n' "$hit"
-			return 0
-		}
+	# 2) basename (case-insensitive). The name is escaped for find's glob, so a
+	# note called "Idea [wip]" or "what?" matches only itself. Hits are sorted
+	# so a duplicate basename resolves the same way every run, and a
+	# folder-qualified link ([[A/Note]]) prefers the hit whose path ends in it.
+	local gbase want hits
+	gbase=$(printf '%s' "$base" | sed 's/[][*?\\]/\\&/g')
+	want=$(printf '/%s.md' "$raw" | tr '[:upper:]' '[:lower:]')
+	for r in "${roots[@]}"; do
+		hits=$(find "$r" -type f -iname "$gbase.md" -not -path '*/Templates/*' -not -path '*/Projects/_archive/*' 2>/dev/null | LC_ALL=C sort)
+		[ -n "$hits" ] || continue
+		hit=""
+		case "$raw" in
+		*/*) hit=$(printf '%s\n' "$hits" | awk -v want="$want" '{ p = tolower($0); if (substr(p, length(p) - length(want) + 1) == want) { print; exit } }') ;;
+		esac
+		[ -n "$hit" ] || hit=$(printf '%s\n' "$hits" | head -1)
+		printf '%s\n' "$hit"
+		return 0
 	done
+	local f
 	for r in "${roots[@]}"; do # 3) frontmatter alias (rare)
 		while IFS= read -r f; do
 			[ -n "$f" ] || continue
@@ -3929,8 +3941,8 @@ _build_resolve_cache() { # $@ = candidate files (already Templates/_archive-filt
 	_RESOLVE_CACHE_FILE=$(mktemp) || return 1
 	local raw f base
 	raw=$(mktemp) || return 1
-	# Basename rows. `_resolve_path` step 2 takes `find | head -1`, i.e. the
-	# FIRST match wins; the dedupe below keeps the first row per key.
+	# Basename rows. `_resolve_path` step 2 takes the first hit in byte-sorted
+	# path order; the sort + dedupe below keeps that same row per key.
 	for f in "$@"; do
 		base="${f##*/}"
 		base="${base%.md}"
@@ -3953,9 +3965,10 @@ _build_resolve_cache() { # $@ = candidate files (already Templates/_archive-filt
       al && /^[^[:space:]-]/{al=0}
     ' "$f"
 	done >>"$raw"
-	# First row per key wins (mirrors find|head -1). LC_ALL=C so the sort/join
-	# collation is byte-wise and identical across macOS and Linux.
-	LC_ALL=C sort -s -t"$(printf '\t')" -k1,1 "$raw" | LC_ALL=C awk -F'\t' '!seen[$1]++' >"$_RESOLVE_CACHE_FILE"
+	# Smallest path per key wins (mirrors _resolve_path's sorted pick; the
+	# input order comes from rg, which walks in parallel and is not stable).
+	# LC_ALL=C so the collation is byte-wise and identical on macOS and Linux.
+	LC_ALL=C sort -t"$(printf '\t')" -k1,1 -k2,2 "$raw" | LC_ALL=C awk -F'\t' '!seen[$1]++' >"$_RESOLVE_CACHE_FILE"
 	rm -f "$raw"
 }
 

@@ -4957,3 +4957,37 @@ config_with_defaults() { # $@ = extra `key = value` lines for [defaults]
   run "$OM" -v jay doctor --deep
   [[ "$output" != *"Templates/T.md"* ]]
 }
+
+# --- resolve: folder-qualified links, glob characters, dangling source ----------
+
+@test "resolve honors the folder in [[A/Note]] when basenames collide" {
+  mkdir -p "$OBS_JAY/Notes/A" "$OBS_JAY/Notes/B"
+  echo a >"$OBS_JAY/Notes/A/Note.md"
+  echo b >"$OBS_JAY/Notes/B/Note.md"
+  run "$OM" -v jay resolve A/Note
+  [ "$output" = "$OBS_JAY/Notes/A/Note.md" ]
+  run "$OM" -v jay resolve B/Note
+  [ "$output" = "$OBS_JAY/Notes/B/Note.md" ]
+  # A bare duplicate basename picks the same (byte-sorted first) note every run.
+  run "$OM" -v jay resolve Note
+  [ "$output" = "$OBS_JAY/Notes/A/Note.md" ]
+}
+
+@test "resolve treats [ ] * ? in a note name literally" {
+  echo x >"$OBS_JAY/Idea [wip].md"
+  echo y >"$OBS_JAY/Idea w.md"
+  run "$OM" -v jay resolve "Idea [wip]"
+  [ "$output" = "$OBS_JAY/Idea [wip].md" ]
+  run "$OM" -v jay resolve 'Idea*'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *DANGLING* ]]
+}
+
+@test "whole-vault dangling names the note that holds the broken link" {
+  # Regression: _resolve_path's alias step read into an undeclared `f`,
+  # clobbering cmd_dangling's loop variable, so the source column was empty.
+  printf 'see [[nowhere]]\n' >"$OBS_JAY/Src.md"
+  printf -- '---\naliases: [Other]\n---\n' >"$OBS_JAY/Aliased.md"
+  run "$OM" -v jay dangling
+  [[ "$output" == *"Src.md → [[nowhere]]"* ]]
+}
