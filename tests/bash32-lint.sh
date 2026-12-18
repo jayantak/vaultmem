@@ -20,10 +20,11 @@
 #                          scope the error also prints on EVERY invocation,
 #                          which would break the fail-quiet status/sessions
 #                          hook contract.
-#   mapfile / readarray    bash 4.0. Inside a process substitution `set -e` does
-#                          not fire, so it left an array empty and made
-#                          tests/subcommand-lint.sh PASS VACUOUSLY on macOS.
-#   ${x^^} / ${x,,}        bash 4.0 case modification. Use tr.
+#   mapfile / readarray    bash 4.0. On 3.2 it is "command not found".
+#                          tests/subcommand-lint.sh used it, and its CI job
+#                          only ran on Ubuntu, so nothing ran it under 3.2.
+#   ${x^^} / ${x,,}        bash 4.0 case modification. Use tr: ^^ is
+#                          [:lower:] -> [:upper:], ,, is the reverse.
 #   |& and &>>             bash 4.0 redirection shorthand. Use 2>&1 | and >>file 2>&1.
 #   coproc                 bash 4.0.
 set -euo pipefail
@@ -56,8 +57,11 @@ report 'associative array' \
 report 'mapfile/readarray' \
 	'\b(mapfile|readarray)\b' \
 	'use: arr=(); while IFS= read -r x; do arr+=("$x"); done < <(...)'
-report 'case-modification expansion' \
-	'\$\{[A-Za-z_][A-Za-z0-9_]*(\^\^|,,)' \
+report 'case-modification expansion (uppercase)' \
+	'\$\{[A-Za-z_][A-Za-z0-9_]*\^\^' \
+	"use: \$(printf '%s' \"\$x\" | tr '[:lower:]' '[:upper:]')"
+report 'case-modification expansion (lowercase)' \
+	'\$\{[A-Za-z_][A-Za-z0-9_]*,,' \
 	"use: \$(printf '%s' \"\$x\" | tr '[:upper:]' '[:lower:]')"
 report 'coproc' '\bcoproc\b' 'restructure with explicit fifos or temp files'
 report '|& pipe-with-stderr' '\|&' 'use: 2>&1 |'

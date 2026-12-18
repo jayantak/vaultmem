@@ -24,9 +24,9 @@ SKILLS="$ROOT/skills"
 # top-level `case "$CMD" in` blocks are exemption lists).
 #
 # Built with a read loop, not `mapfile`: macOS ships bash 3.2, which has no
-# mapfile. It failed silently here (inside a process substitution, so `set -e`
-# never fired) leaving KNOWN empty — which made this lint PASS vacuously on the
-# platform it most needed to run on. See docs/development.md § bash 3.2.
+# mapfile. This lint used it once; under 3.2 that is "command not found", but
+# the lint's CI job only ran on Ubuntu, so nothing caught it. See
+# docs/development.md § bash 3.2.
 KNOWN=()
 while IFS= read -r _k; do
 	[ -n "$_k" ] || continue
@@ -84,7 +84,7 @@ done < <(
 # `seen` was populated above from the same grep the forward check uses, so a
 # subcommand counts as taught if any skill mentions `vaultmem <it>`.
 #
-# Guard against the vacuous pass the forward check learned the hard way: if
+# Guard against a lint that cannot fail: if
 # `seen` is empty, the reference grep produced nothing and every non-allowlisted
 # subcommand would look untaught — that is a broken lint, not a real failure.
 if [ -z "$seen" ]; then

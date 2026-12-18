@@ -20,25 +20,25 @@ passes every local check and fails only on macOS** — sometimes silently.
 |---|---|---|
 | `declare -A` / `local -A` (associative arrays) | 4.0 | sorted `key<TAB>value` temp file + `join`/`awk`, or a newline-delimited set matched with `case` |
 | `mapfile` / `readarray` | 4.0 | `arr=(); while IFS= read -r x; do arr+=("$x"); done < <(...)` |
-| `${x^^}` / `${x,,}` (case modification) | 4.0 | `$(printf '%s' "$x" \| tr '[:upper:]' '[:lower:]')` |
+| `${x^^}` (uppercase) | 4.0 | `$(printf '%s' "$x" \| tr '[:lower:]' '[:upper:]')` |
+| `${x,,}` (lowercase) | 4.0 | `$(printf '%s' "$x" \| tr '[:upper:]' '[:lower:]')` |
 | `\|&` (pipe stdout+stderr) | 4.0 | `2>&1 \|` |
 | `&>>` (append both) | 4.0 | `>>file 2>&1` |
 | `coproc` | 4.0 | explicit fifos or temp files |
 
 ### Why this is worth a rule rather than a code review habit
 
-Both constructs that have actually reached `main` failed **silently**, not
-loudly:
+Both constructs that have actually reached `main` got past every check:
 
 - **`local -A` in `doctor --deep`.** bash 3.2 errored on the declaration, then
   parsed the following `indexed[$tp]=1` as an *indexed* array assignment whose
   subscript is an arithmetic expression — so a file path became a syntax error
   per note, and the command still **exited 0**. It looked like a clean run that
   simply found nothing.
-- **`mapfile` in `tests/subcommand-lint.sh`.** Inside a process substitution,
-  `set -e` does not fire, so the array stayed empty and the lint **passed
-  vacuously** on the one platform it most needed to run on. A test that cannot
-  fail is worse than no test.
+- **`mapfile` in `tests/subcommand-lint.sh`.** bash 3.2 has no `mapfile`, so
+  under `set -e` the lint would have stopped with "command not found". It never
+  did, because its CI job only ran on Ubuntu: nothing ran it on the platform it
+  most needed to run on.
 
 A file-scope `declare -A` is worse still: its error prints on *every*
 invocation, which would break the fail-quiet contract that `status` and
@@ -68,11 +68,11 @@ d=$(mktemp -d) && ln -s /bin/bash "$d/bash" && PATH="$d:$PATH" bats tests/vaultm
 Both `bats` and `vaultmem` start through `#!/usr/bin/env bash`, so whichever
 `bash` comes first on `PATH` runs the suite and the script. Setting
 `BASH=/bin/bash` does nothing: bash overwrites `$BASH` with its own path at
-startup, and the suite runs on bash 5 as before. To check which shell a run
+startup, and the suite runs on whichever `bash` is first on `PATH`. To check which shell a run
 used, `echo "$BASH_VERSION"` inside a test must print `3.2.x`.
 
 Note that the ordinary `bats (macos-latest)` matrix job does **not** cover this:
-`brew install bats-core` pulls in bash 5, and bats runs under that.
+it runs whichever `bash` is first on `PATH`, and nothing in it checks which.
 
 ### Portable patterns that are also faster
 

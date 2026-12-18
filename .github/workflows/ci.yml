@@ -60,15 +60,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install ripgrep + bats + jq
         run: brew install ripgrep bats-core jq
-      # The matrix job above runs whatever bash bats picks, which on macOS is
-      # Homebrew's bash 5 (pulled in by bats-core) — so it does NOT exercise the
-      # 3.2 floor. /bin/bash is the shell real users and the SessionStart hooks
+      # The matrix job above runs whatever `bash` is first on PATH, and nothing
+      # in it checks which one that is — so it is not a test of the 3.2 floor. /bin/bash is the shell real users and the SessionStart hooks
       # get. A bash-4 construct that only breaks a specific code path (rather
       # than erroring at load time) is invisible to every other job.
       #
       # `BASH=/bin/bash bats …` does NOT do this: bash resets $BASH at startup,
-      # so bats and every `#!/usr/bin/env bash` under it kept running Homebrew
-      # bash 5 and this job passed vacuously. What selects the shell is PATH: a
+      # so it never chose the shell: bats and every `#!/usr/bin/env bash` under
+      # it ran whichever bash was first on PATH, and nothing checked which.
+      # What selects the shell is PATH: a
       # `bash` that is /bin/bash goes first, for every later step.
       - name: Put /bin/bash first on PATH as `bash`
         run: |

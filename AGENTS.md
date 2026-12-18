@@ -52,8 +52,8 @@ Ubuntu + macOS), `bash32` (bats under macOS `/bin/bash` 3.2), and
 `SessionStart` hooks run under, but most contributors have Homebrew bash 5.x —
 so `declare -A`/`local -A`, `mapfile`/`readarray`, `${x^^}`, `|&`, `&>>`, and
 `coproc` pass locally and break on macOS. Both instances that reached `main`
-failed *silently* (a `doctor --deep` that exited 0 finding nothing; a lint that
-passed vacuously). `shellcheck` cannot detect this — it targets a dialect, not a
+went unnoticed (a `doctor --deep` that exited 0 finding nothing; a `mapfile` in
+a lint whose CI job only ran on Ubuntu). `shellcheck` cannot detect this — it targets a dialect, not a
 bash version. Full rationale, the banned list, and portable (faster) substitutes:
 [docs/development.md](docs/development.md).
 
@@ -189,13 +189,14 @@ version-locked to the CLI: [docs/plugin.md](docs/plugin.md).
 - **The bash floor is 3.2 (macOS), and violations fail SILENTLY.** bash 3.2
   errors on `local -A`, then parses the next `arr[$path]=1` as an *indexed*
   assignment with an arithmetic subscript — so `doctor --deep` sprayed syntax
-  errors per note and still exited 0. `mapfile` inside a process substitution
-  doesn't trip `set -e`, which left `subcommand-lint.sh` passing on an empty
-  list. Neither is visible on Homebrew bash 5, and neither is detectable by
+  errors per note and still exited 0. `subcommand-lint.sh` used `mapfile`,
+  which bash 3.2 lacks: there it is "command not found" and the lint aborts,
+  but its CI job only ran on Ubuntu, so nothing ever ran it under 3.2.
+  Neither is visible on Homebrew bash 5, and neither is detectable by
   `shellcheck`. Run the suite with a `bash` → `/bin/bash` symlink first on
   `PATH` (the command above) + `./tests/bash32-lint.sh`. `BASH=/bin/bash bats …`
-  does nothing: bash resets `$BASH` at startup, so the suite still runs on
-  bash 5. See [docs/development.md](docs/development.md).
+  does nothing: bash resets `$BASH` at startup, so the suite runs on whichever
+  `bash` is first on `PATH`. See [docs/development.md](docs/development.md).
 - **`doctor --drift` is informational and must never affect the exit code.**
   `DRIFT` rows print under their own heading; `doctor --drift` exits exactly
   what `doctor` exits, so a probabilistic lint never breaks CI or a hook.
