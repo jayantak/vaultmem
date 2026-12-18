@@ -735,6 +735,37 @@ assert "\a" in rows[0]["text"] and "\f" in rows[0]["text"]
   [[ "$output" != *"jay row"* ]]
 }
 
+@test "-n rejects a non-number, zero and an empty value" {
+  for v in abc 0 -3 ""; do
+    run "$OM" -n "$v" needle
+    [ "$status" -eq 64 ]
+    [[ "$output" == *"-n wants a whole number"* ]]
+  done
+  run "$OM" -n 2 -v jay --format files zzznomatch
+  [ "$status" -eq 0 ]
+}
+
+@test "search names an invalid regex instead of returning nothing" {
+  seed_search_notes
+  run "$OM" -v jay 'needle['
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"invalid search term 'needle['"* ]]
+  run "$OM" -v jay --exclude '(' needle
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"invalid --exclude pattern"* ]]
+}
+
+@test "a query after -- is searched even when its first word is a subcommand" {
+  mkdir -p "$OBS_JAY/Notes"
+  printf -- '# x\nthe index of things\n' >"$OBS_JAY/Notes/idx.md"
+  run "$OM" -v jay --format files -- index
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Notes/idx.md"* ]]
+  run "$OM" -v jay -- status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Note content matches"* ]]
+}
+
 @test "search --format json prints [] on no matches" {
   seed_search_notes
   run "$OM" -v jay --format json zzznomatchzzz
@@ -5047,7 +5078,7 @@ config_with_defaults() { # $@ = extra `key = value` lines for [defaults]
   # added to the dispatch table but not to _is_subcommand would silently turn
   # its flags into a search query. jev/judge/_jev take their args verbatim.
   local verbs listed v
-  verbs=$(awk '/^case "\$\{ARGS\[0\]:-\}" in/{n++} n==2' "$OM" |
+  verbs=$(awk '/^case "\$CMD" in/{getline nx; if (nx ~ /^""\) sed/) f=1} f' "$OM" |
     grep -oE '^[a-z_][a-z_|]*\)' | tr -d ')' | tr '|' '\n' | grep -vE '^(jev|judge|_jev)$')
   listed="|$(awk '/^_is_subcommand\(\)/{f=1} f && /return 0/{print; exit}' "$OM" |
     sed 's/).*//' | tr -d ' \t')|"

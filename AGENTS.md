@@ -88,7 +88,7 @@ is silently truncated — no error, no test failure unless you pin it. A bats te
 ("usage output ends with the final usage comment line") asserts the last line
 still renders; keep it pointed at whatever the real last line is.
 
-Subcommands dispatch from the final `case "${ARGS[0]:-}" in` block at the
+Subcommands dispatch from the final `case "$CMD" in` block at the
 bottom of the script. **Any subcommand a skill's markdown references by name
 must exist there** — `tests/subcommand-lint.sh` enforces this in CI, so a
 renamed or removed subcommand that skills still mention fails the build, not

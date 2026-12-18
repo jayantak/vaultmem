@@ -31,8 +31,7 @@ docs, and test coverage are all welcome.
 
 ## Where things live
 
-- CLI surface: `vaultmem` (dispatch table at the bottom, `case
-  "${ARGS[0]:-}" in`)
+- CLI surface: `vaultmem` (dispatch table at the bottom, `case "$CMD" in`)
 - Vault schema/frontmatter contract: `SCHEMA.md`
 - Config/registry contract: `docs/config.md`
 - Agent skills (generated payload synced from a private source — see

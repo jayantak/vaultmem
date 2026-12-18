@@ -86,7 +86,7 @@ regression test). Rough priority order.
   double spaces in file names are squeezed.
 - [ ] B15. `cat --section` stops at a `#` line inside a fenced code block.
 - [ ] B16. `index` row cap cuts UTF-8 mid-character under mawk.
-- [ ] B17. `-n abc` is not validated; an invalid regex silently returns no
+- [x] B17. `-n abc` is not validated; an invalid regex silently returns no
   matches; `vaultmem -- index` still runs the subcommand.
 
 ### Lifecycle

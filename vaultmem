@@ -2415,10 +2415,30 @@ EOF
 	printf '%s\n' "$out"
 }
 
+# Exit 64 with rg's own message when $1 is not a valid rg regex. $2 = what it is.
+_search_check_regex() {
+	local msg
+	msg=$(printf '' | rg -e "$1" 2>&1 >/dev/null)
+	[ $? -eq 2 ] || return 0
+	printf "vaultmem search: invalid %s '%s'\n" "$2" "$1" >&2
+	printf '%s\n' "$msg" | sed 's/^/  /' >&2
+	exit 64
+}
+
 cmd_search() {
 	local query="$1"
 	shift || true
 	case "$FORMAT" in cli | json | files) ;; *) die "vaultmem search: --format wants cli|json|files (got '$FORMAT')" ;; esac
+	# Terms are rg regexes. A broken one would make every rg below fail quietly
+	# and the search would look empty, so name it up front instead.
+	local _t
+	while IFS= read -r _t; do
+		[ -n "$_t" ] || continue
+		_search_check_regex "$_t" "search term"
+	done <<EOF
+$(_search_terms "$query")
+EOF
+	[ -n "$EXCLUDE" ] && _search_check_regex "$EXCLUDE" "--exclude pattern"
 	# --rerank on the command line, else [ext.jev] rerank for the cli format
 	# only: a script reading json/files never changes order behind its back.
 	local rr="$RERANK"
@@ -4579,6 +4599,8 @@ _need_value() { # $1 = flag name, $2 = remaining arg count
 	exit 64
 }
 _flags_done=0
+_query_only=0
+_cli_limit=0
 while [ $# -gt 0 ]; do
 	if [ "$_flags_done" = 1 ]; then
 		ARGS+=("$1")
@@ -4587,6 +4609,9 @@ while [ $# -gt 0 ]; do
 	fi
 	case "$1" in
 	--)
+		# `--` before any positional: what follows is a query, even if its
+		# first word names a subcommand (`vaultmem -- index` searches "index").
+		[ "${#ARGS[@]}" -eq 0 ] && _query_only=1
 		_flags_done=1
 		shift
 		;;
@@ -4598,6 +4623,7 @@ while [ $# -gt 0 ]; do
 	-n | --limit)
 		_need_value "$1" $#
 		LIMIT="$2"
+		_cli_limit=1
 		shift 2
 		;;
 	--format)
@@ -4646,6 +4672,26 @@ while [ $# -gt 0 ]; do
 		;;
 	esac
 done
+# The word that picks the command. A query placed after `--` dispatches to
+# search whatever its first word is; "?search" matches no subcommand below.
+CMD="${ARGS[0]:-}"
+[ "$_query_only" = 1 ] && [ "${#ARGS[@]}" -gt 0 ] && CMD='?search'
+# A bad -n is a usage error. A bad [defaults] limit falls back to 20 so every
+# command still runs, and `doctor` reports the config line.
+case "$LIMIT" in
+'' | *[!0-9]* | 0)
+	if [ "$_cli_limit" = 1 ]; then
+		case "$CMD" in
+		jev | judge | _jev) ;; # the extension takes its own flags
+		*)
+			printf "vaultmem: -n wants a whole number of 1 or more (got '%s')\n" "$LIMIT" >&2
+			exit 64
+			;;
+		esac
+	fi
+	LIMIT=20
+	;;
+esac
 # Historical aliases (flosports→flo, personal→jay) apply only when the id is not
 # itself a registered vault: the starter config names its vault `personal`, and
 # rewriting that made `-v personal` select nothing.
@@ -4658,7 +4704,7 @@ if [ "$VAULT" != both ]; then
 	if _vault_known "$VAULT"; then
 		SEL="$VAULT"
 	else
-		case "${ARGS[0]:-}" in
+		case "$CMD" in
 		status | sessions | verify | nudge | which | doctor | jev | judge | _jev | init | "") ;;
 		*)
 			printf 'vaultmem: unknown vault "%s" (known: %s)\n' "$VAULT" \
@@ -4675,7 +4721,7 @@ fi
 # config is too broken to register a vault (that is exactly what it exists to
 # report). jev answers "unavailable" (exit 3) on its own terms, and `jev
 # config` must print its defaults with no vault at all: the extension reads it.
-case "${ARGS[0]:-}" in
+case "$CMD" in
 status | sessions | verify | nudge | which | init | doctor | jev | judge | _jev | "") ;;
 *) [ "${REG_HAVE_PATH:-0}" = 1 ] || die "no vault configured — create $VAULTMEM_CONFIG (run 'vaultmem init --config') or set OBS_FLO/OBS_JAY (legacy)" ;;
 esac
@@ -4684,14 +4730,14 @@ esac
 # exit 0 and print nothing, never break a session start or a turn) and the
 # commands that never search: usage, init and the jev shim.
 if ! command -v rg >/dev/null 2>&1; then
-	case "${ARGS[0]:-}" in
+	case "$CMD" in
 	status | sessions | verify | nudge) exit 0 ;;
 	init | jev | judge | _jev | "") ;;
 	*) die "ripgrep (rg) not found — brew install ripgrep" ;;
 	esac
 fi
 
-case "${ARGS[0]:-}" in
+case "$CMD" in
 "") sed -n '4,186p' "$0" ;; # no args → print usage
 status) cmd_status ;;
 nudge) cmd_nudge "${ARGS[@]:1}" ;;

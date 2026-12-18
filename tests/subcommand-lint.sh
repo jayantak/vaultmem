@@ -19,8 +19,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SCRIPT="$ROOT/vaultmem"
 SKILLS="$ROOT/skills"
 
-# The set of dispatch-table subcommands: the case labels in the SECOND
-# `case "${ARGS[0]:-}" in` block (the first is the vault-guard exemption list).
+# The set of dispatch-table subcommands: the case labels of the top-level
+# `case "$CMD" in` block whose first arm is the no-args usage line (the other
+# top-level `case "$CMD" in` blocks are exemption lists).
 #
 # Built with a read loop, not `mapfile`: macOS ships bash 3.2, which has no
 # mapfile. It failed silently here (inside a process substitution, so `set -e`
@@ -31,7 +32,7 @@ while IFS= read -r _k; do
 	[ -n "$_k" ] || continue
 	KNOWN+=("$_k")
 done < <(
-	awk '/^case "\$\{ARGS\[0\]:-\}" in/{n++} n==2{print}' "$SCRIPT" |
+	awk '/^case "\$CMD" in/ { getline nx; if (nx ~ /^""\) sed/) f = 1 } f { print }' "$SCRIPT" |
 		grep -oE '^[[:space:]]*[a-z][a-z|]*\)' | tr -d ' )' | tr '|' '\n' |
 		grep -vE '^$' | sort -u
 )
