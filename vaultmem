@@ -802,7 +802,7 @@ _doctor_scan() { # $1=vault root; prints "CLASS\tnote\tdetail" lines, one per is
 			local dir base g
 			dir=$(dirname "$note")
 			base=$(basename "$t")
-			g=$(_first_glob "$dir/"*" $base.md") || true
+			g=$(_glyph_path "$dir" "$base" .md) || true
 			[ -n "$g" ] && note="$g"
 		fi
 		if [ ! -f "$note" ]; then
@@ -1002,7 +1002,7 @@ _schema_scan_project_note() {
 			if [ ! -f "$sfile" ]; then
 				local sdir sg
 				sdir="$root/Sessions"
-				sg=$(_first_glob "$sdir/"*" $sthread/_index.md") || true
+				sg=$(_glyph_path "$sdir" "$sthread" /_index.md) || true
 				[ -n "$sg" ] && sfile="$sg"
 			fi
 			[ -f "$sfile" ] || continue
@@ -1147,7 +1147,7 @@ _deep_scan() { # $1 = vault root, $2 = 1 if this is the primary (agent-index) va
 				local dir base g
 				dir=$(dirname "$tp")
 				base=$(basename "$t")
-				g=$(_first_glob "$dir/"*" $base.md") || true
+				g=$(_glyph_path "$dir" "$base" .md) || true
 				[ -n "$g" ] && tp="$g"
 			}
 			[ -f "$tp" ] && case "$indexed" in
@@ -1269,7 +1269,7 @@ _doctor_drift_rows() { # $1 = vault root
 		note="$root/$t.md"
 		if [ ! -f "$note" ]; then
 			local g
-			g=$(_first_glob "$(dirname "$note")/"*" $(basename "$t").md") || true
+			g=$(_glyph_path "$(dirname "$note")" "$(basename "$t")" .md) || true
 			[ -n "$g" ] && note="$g"
 		fi
 		[ -s "$note" ] || continue
@@ -1783,7 +1783,7 @@ _groom_triage_state() {
 	proj=$(_fm_field "$f" project)
 	if [ -n "$proj" ]; then
 		ppath="$root/Projects/$proj.md"
-		[ -f "$ppath" ] || ppath=$(_first_glob "$root/Projects/"*" $proj.md")
+		[ -f "$ppath" ] || ppath=$(_glyph_path "$root/Projects" "$proj" .md)
 		if [ -n "$ppath" ] && [ -f "$ppath" ]; then
 			local dec
 			dec=$(_note_section "$ppath" '## Decisions')
@@ -2066,7 +2066,7 @@ cmd_groom() {
 					proj=$(_fm_field "$f" project)
 					if [ -n "$proj" ]; then
 						local ppath="$1/Projects/$proj.md"
-						[ -f "$ppath" ] || ppath=$(_first_glob "$1/Projects/"*" $proj.md")
+						[ -f "$ppath" ] || ppath=$(_glyph_path "$1/Projects" "$proj" .md)
 						if [ -n "$ppath" ] && _project_line_would_flip "$ppath" "$name"; then
 							printf '%s: would flip Projects/%s session line [[%s]] → archived\n' "$label" "$(basename "${ppath%.md}")" "$name"
 						fi
@@ -2084,7 +2084,7 @@ cmd_groom() {
 				if [ -n "$proj" ]; then
 					local ppath="$1/Projects/$proj.md"
 					# project file may carry a leading status glyph in its name
-					[ -f "$ppath" ] || ppath=$(_first_glob "$1/Projects/"*" $proj.md")
+					[ -f "$ppath" ] || ppath=$(_glyph_path "$1/Projects" "$proj" .md)
 					[ -n "$ppath" ] && [ -f "$ppath" ] && _flip_project_status "$ppath" "$name"
 				fi
 				printf '%s: archived %s → Sessions/_archive/\n' "$label" "$name"
@@ -2829,20 +2829,26 @@ _link_roots() {
 	esac
 }
 
+# Path of "<dir>/<glyph> <name><suffix>" for a status glyph in the
+# _strip_status_glyph set, or nothing (returns 1). Exact: a bare
+# `"$dir/"*" $name.md"` glob also matches "🟢 Big Proj.md" when looking for
+# "Proj", which made groom/doctor act on the wrong Project.
+_glyph_path() { # $1 = dir, $2 = plain name, $3 = suffix (".md" or "/_index.md")
+	local g p
+	for g in 🟢 💤 ✅ ⬜ 🔴 🟡; do # the _strip_status_glyph set
+		p="$1/$g $2$3"
+		[ -e "$p" ] && {
+			printf '%s' "$p"
+			return 0
+		}
+	done
+	return 1
+}
+
 # Strip a leading status glyph + space from a project/session display name, so a
 # glyph-prefixed filename ("🟢 Teams Matching Batch pipeline") still matches a
 # session's plain `project:` field. Status glyphs are presentation, not identity.
 # Keep this set in sync with the session skill's glyph convention.
-# Print the first path matching a glob, or nothing if none match (no nullglob dep).
-_first_glob() {
-	local p
-	for p in "$@"; do [ -e "$p" ] && {
-		printf '%s' "$p"
-		return 0
-	}; done
-	return 1
-}
-
 _strip_status_glyph() {
 	local s="$1"
 	case "$s" in

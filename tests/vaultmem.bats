@@ -5149,3 +5149,13 @@ lint_rejects() {
   run "$OM" -v flo groom --dry-run
   [[ "$output" == *"old"* ]]
 }
+
+@test "groom flips the row in the Project named exactly, not a longer glyph-named one" {
+  mkdir -p "$OBS_FLO/Sessions/s1" "$OBS_FLO/Projects"
+  printf -- '---\nproject: Proj\nstatus: done\n---\n# s1\n' >"$OBS_FLO/Sessions/s1/_index.md"
+  printf -- '## Sessions\n- [[s1]] — x (status: done)\n' >"$OBS_FLO/Projects/🟢 Proj.md"
+  printf -- '## Sessions\n' >"$OBS_FLO/Projects/🟢 Big Proj.md"
+  run "$OM" -v flo groom
+  [ "$status" -eq 0 ]
+  grep -q '(status: archived)' "$OBS_FLO/Projects/🟢 Proj.md"
+}

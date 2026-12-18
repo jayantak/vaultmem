@@ -95,7 +95,7 @@ regression test). Rough priority order.
   it rejects glyph-named Projects. `project <name>` shares the root cause.
 - [ ] B19. `--promote --apply` does not check the task's status (re-promotes
   `active`/`done` tasks, overwriting `session:`).
-- [ ] B20. `_first_glob "$v/Projects/"*" $proj.md"` matches `🟢 Big Proj.md`
+- [x] B20. `_first_glob "$v/Projects/"*" $proj.md"` matches `🟢 Big Proj.md`
   for `Proj` (groom, doctor, INDEX-DRIFT).
 - [ ] B21. `groom --dry-run` says a done project is NOT archived because its
   done session has not moved yet; the real run archives it.
