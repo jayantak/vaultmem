@@ -213,13 +213,27 @@ VAULTMEM_CONFIG="${VAULTMEM_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/vaultmem/c
 
 # Expand a leading ~ to $HOME. Config paths are written with ~; env-supplied
 # paths already arrive absolute.
+# Expand a config path value as docs/config.md promises: a leading `~` and any
+# `$VAR` / `${VAR}` (an unset variable becomes empty), in every item of a
+# comma-list (`match_paths = "~/a/**,$WORK/**"`). No eval: the value is data.
 _expand_path() {
-	# shellcheck disable=SC2088  # the ~ patterns are literal matches, not expansions
-	case "$1" in
-	"~/"*) printf '%s' "$HOME/${1#\~/}" ;;
-	"~") printf '%s' "$HOME" ;;
-	*) printf '%s' "$1" ;;
-	esac
+	_EP_VAL="$1" awk 'BEGIN {
+    n = split(ENVIRON["_EP_VAL"], items, ",")
+    for (i = 1; i <= n; i++) {
+      v = items[i]
+      sub(/^[[:space:]]+/, "", v); sub(/[[:space:]]+$/, "", v)
+      if (v == "~") v = ENVIRON["HOME"]
+      else if (substr(v, 1, 2) == "~/") v = ENVIRON["HOME"] substr(v, 2)
+      o = ""
+      while (match(v, /\$(\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)/)) {
+        name = substr(v, RSTART + 1, RLENGTH - 1)
+        gsub(/[{}]/, "", name)
+        o = o substr(v, 1, RSTART - 1) ENVIRON[name]
+        v = substr(v, RSTART + RLENGTH)
+      }
+      printf "%s%s", (i > 1 ? "," : ""), o v
+    }
+  }'
 }
 
 # Parse restricted-TOML config to "section<TAB>key<TAB>value" rows. Accepted
@@ -1512,19 +1526,32 @@ _which_confident() {
 	if url=$(git -C "$dir" remote get-url origin 2>/dev/null); then
 		owner=$(printf '%s' "$url" | sed -E 's#.*github\.com[:/]##; s#/.*##')
 	fi
-	# Unit-separator IFS, not TAB: TAB is IFS whitespace, so `read` would collapse
-	# an empty match_owners column and shift match_paths into it.
+	# match_paths globs are absolute, so make a relative dir absolute first.
+	case "$dir" in
+	/*) ;;
+	*) dir=$(cd "$dir" 2>/dev/null && pwd) || dir="$PWD/$dir" ;;
+	esac
+	# Two passes, as docs/config.md § Routing says: an owner match in ANY vault
+	# beats a path match in any vault, so config order only breaks ties within
+	# a pass. Unit-separator IFS, not TAB: TAB is IFS whitespace, so `read`
+	# would collapse an empty match_owners column and shift match_paths into it.
+	local rows
+	rows=$(printf '%s' "$_REG" | awk -F'\t' '$1 != "" { print $1 "\037" $7 "\037" $8 }')
 	while IFS=$'\037' read -r id mo mp; do
+		[ -n "$id" ] || continue
 		[ -n "$mo$mp" ] && _WHICH_SIGNAL="${_WHICH_SIGNAL:+$_WHICH_SIGNAL,}$id"
 		if [ -n "$owner" ] && _glob_match "$owner" "$mo"; then
 			printf '%s\n' "$id"
 			return 0
 		fi
+	done <<<"$rows"
+	while IFS=$'\037' read -r id mo mp; do
+		[ -n "$id" ] || continue
 		if _glob_match "$dir" "$mp"; then
 			printf '%s\n' "$id"
 			return 0
 		fi
-	done < <(printf '%s' "$_REG" | awk -F'\t' '$1 != "" { print $1 "\037" $7 "\037" $8 }')
+	done <<<"$rows"
 	return 1
 }
 

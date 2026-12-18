@@ -53,7 +53,7 @@ regression test). Rough priority order.
 - [x] B3. Registry reads use `IFS=$'\t' read`, which collapses empty columns:
   `path = ""` makes `path x` print the label; empty `match_owners` shifts
   `match_paths` into it in `vaults`. `_which_confident` already uses `\037`.
-- [ ] B4. `_expand_path` only expands a leading `~`; docs/config.md promises
+- [x] B4. `_expand_path` only expands a leading `~`; docs/config.md promises
   `$VAR` expansion and comma-lists (`match_paths = "~/a/**,~/b/**"`) only get
   the first `~`.
 - [x] B5. `_lint_config` accepts what docs/config.md says must hard-error:
@@ -61,7 +61,7 @@ regression test). Rough priority order.
   unterminated headers, duplicate keys, non-integer values for integer keys
   (`limit`, `cold_days`, `bloat_lines`, `stale_active_days`,
   `task_stale_days`), `\"` escapes, `[defaults] vault` naming no vault.
-- [ ] B6. `which`: relative dir arg is not made absolute; owner matches should
+- [x] B6. `which`: relative dir arg is not made absolute; owner matches should
   win across all vaults before path matches (docs/config.md), but rules are
   checked per vault in config order.
 - [x] B7. `status`/`sessions`/`nudge` exit 1 when `rg` is missing (the rg

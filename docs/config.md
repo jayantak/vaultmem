@@ -140,11 +140,12 @@ extension will see. The `[ext.jev]` keys and their defaults are documented in
 ## `which` routing
 
 `vaultmem which [dir]` guesses which vault a directory belongs to and prints its
-id on stdout. The algorithm walks the vaults **in config order** and returns the
-first match:
+id on stdout. A relative `dir` is made absolute first. The algorithm makes two
+passes over the vaults, each **in config order**, and returns the first match:
 
 1. If `dir` is a git repo, take its `origin` remote owner (the `github.com/<owner>`
-   segment). The first vault whose `match_owners` glob matches that owner wins.
+   segment). The first vault whose `match_owners` glob matches that owner wins,
+   even if an earlier vault's `match_paths` would also match `dir`.
 2. Otherwise, or if no owner matched, the first vault whose `match_paths` glob
    matches `dir` wins.
 3. No match → the `[defaults].vault` fallback, with a `low-confidence guess`

@@ -142,6 +142,42 @@ EOF
   [ "${lines[0]}" = "jay" ]
 }
 
+@test "which: an owner match in a later vault beats a path match in an earlier one" {
+  repo="$DEV_DIR/github.com/flocasts/mine"
+  mkdir -p "$repo"
+  git -C "$repo" init -q
+  git -C "$repo" remote add origin git@github.com:jayantak/mine.git
+  cat >>"$VAULTMEM_CONFIG" <<EOF
+match_owners = "jayantak"
+EOF
+  run "$OM" which "$repo"
+  [ "${lines[0]}" = "jay" ]
+}
+
+@test "which makes a relative dir absolute before matching paths" {
+  mkdir -p "$DEV_DIR/github.com/flocasts/rel"
+  cd "$DEV_DIR/github.com"
+  run "$OM" which flocasts/rel
+  [ "$output" = "flo" ]
+}
+
+@test "config paths expand \$VAR, \${VAR} and ~ in every comma-list item" {
+  export VM_WORK="$BATS_TEST_TMPDIR/work-root"
+  mkdir -p "$VM_WORK/a"
+  cat >"$VAULTMEM_CONFIG" <<EOF
+[vault.flo]
+path = "$OBS_FLO"
+match_paths = "~/nothing-here/**, \$VM_WORK/**"
+
+[vault.jay]
+path = "\${VM_WORK}/../jay"
+EOF
+  run "$OM" which "$VM_WORK/a"
+  [ "$output" = "flo" ]
+  run "$OM" path jay
+  [ "$output" = "$VM_WORK/../jay" ]
+}
+
 @test "which → jay (default) outside any repo" {
   d="$BATS_TEST_TMPDIR/nowhere"
   mkdir -p "$d"
