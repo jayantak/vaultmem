@@ -2223,6 +2223,11 @@ cmd_groom() {
 			rows=$(_session_rows "$1")
 			while IFS=$'\t' read -r _ sname proj sst; do
 				[ "$(_strip_status_glyph "$proj")" = "$match" ] || continue
+				# The session pass runs first and archives every done session, so
+				# a dry run must not count one it would move as still live.
+				if [ "$dry" -eq 1 ] && [ "$sst" = "done" ] && [ ! -e "$(_sess_root "$1")/_archive/$sname" ]; then
+					continue
+				fi
 				blockers="${blockers}    ${sname} (${sst})
 "
 			done <<<"$rows"

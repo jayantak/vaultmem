@@ -2640,6 +2640,28 @@ EOF
   [ -f "$OBS_JAY/Projects/blocked.md" ]
 }
 
+@test "groom --dry-run previews a project whose only session the same run archives" {
+  mkdir -p "$OBS_JAY/Projects" "$OBS_JAY/Sessions/last-one"
+  cat >"$OBS_JAY/Projects/wrapped.md" <<'EOF'
+---
+type: project
+status: done
+---
+# wrapped
+## Sessions
+- [[last-one]] — shipped (status: done)
+EOF
+  printf -- '---\nproject: wrapped\nstatus: done\n---\n# last-one\n' >"$OBS_JAY/Sessions/last-one/_index.md"
+  run "$OM" -v jay groom --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"NOT archiving wrapped"* ]]
+  [[ "$output" == *"Projects/_archive/wrapped.md"* ]]
+  [ -f "$OBS_JAY/Projects/wrapped.md" ]
+  # …and the real run does what the preview said.
+  run "$OM" -v jay groom
+  [ -f "$OBS_JAY/Projects/_archive/wrapped.md" ]
+}
+
 @test "groom --dry-run reports 'Nothing to archive' just like real groom when nothing is due" {
   mkdir -p "$OBS_JAY/Sessions/active-one"
   printf -- '---\nstatus: active\nupdated: %s\n---\n# active-one\n' "$(days_ago 0)" >"$OBS_JAY/Sessions/active-one/_index.md"

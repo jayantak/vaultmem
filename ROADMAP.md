@@ -97,7 +97,7 @@ regression test). Rough priority order.
   `active`/`done` tasks, overwriting `session:`).
 - [x] B20. `_first_glob "$v/Projects/"*" $proj.md"` matches `🟢 Big Proj.md`
   for `Proj` (groom, doctor, INDEX-DRIFT).
-- [ ] B21. `groom --dry-run` says a done project is NOT archived because its
+- [x] B21. `groom --dry-run` says a done project is NOT archived because its
   done session has not moved yet; the real run archives it.
 - [x] B22. `_flip_project_status` edits lines outside `## Sessions` and the
   first status-like token rather than the row's trailing one.
