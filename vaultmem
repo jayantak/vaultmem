@@ -877,10 +877,19 @@ _status_glyph() {
 
 # First-line H1 glyph of a note ("# 🟢 Foo" → "🟢"), or empty if the H1 has
 # no leading glyph (or no H1 at all).
+# A note's first H1, without the "# ". Skips the frontmatter (a YAML
+# "# comment" there is not a heading) and fenced code blocks.
+_note_h1() { # $1 = note path
+	awk '{ sub(/\r$/, "") }
+    NR==1 && $0=="---" { fm=1; next }
+    fm { if ($0=="---") fm=0; next }
+    /^[[:space:]]*(```|~~~)/ { fence=!fence; next }
+    !fence && /^# / { sub(/^# +/, ""); print; exit }' "$1"
+}
+
 _h1_glyph() {
 	local h1 stripped
-	h1=$(awk '/^# /{print; exit}' "$1")
-	h1="${h1#\# }"
+	h1=$(_note_h1 "$1")
 	stripped=$(_strip_status_glyph "$h1")
 	[ "$stripped" != "$h1" ] && printf '%s' "${h1%% *}"
 }
@@ -1796,7 +1805,9 @@ _note_section() {
     function level(h,  n){ n=0; while(substr(h,n+1,1)=="#")n++; return n }
     function norm(s){ sub(/^[[:space:]]+/,"",s); sub(/[[:space:]]+$/,"",s); return s }
     BEGIN{ w=norm(want); wl=level(w); found=0 }
-    /^#+[[:space:]]/ {
+    # A "# ..." line inside a fenced code block is code, not a heading.
+    /^[[:space:]]*(```|~~~)/ { fence=!fence; if(found) print; next }
+    !fence && /^#+[[:space:]]/ {
       if(found && level($0)<=wl){ exit }
       if(!found && norm($0)==w){ found=1; print; next }
     }
@@ -3357,7 +3368,7 @@ _task_rows() { # $1 = vault root
 			if [ "$(uname)" = Darwin ]; then ts=$(stat -f '%m' "$f"); else ts=$(stat -c '%Y' "$f"); fi
 		fi
 		# Title = the H1 minus any leading status glyph, falling back to the slug.
-		title=$(awk '/^# /{sub(/^# +/,""); print; exit}' "$f" 2>/dev/null)
+		title=$(_note_h1 "$f" 2>/dev/null)
 		title=$(_strip_status_glyph "${title:-$slug}")
 		printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
 			"$ts" "$slug" "${proj:-$_TASK_NONE}" "${st:-backlog}" "${blocked:-$_TASK_NONE}" "$title"
@@ -3893,7 +3904,9 @@ cmd_cat() {
       function level(h,  n){ n=0; while(substr(h,n+1,1)=="#")n++; return n }
       function norm(s){ sub(/^[[:space:]]+/,"",s); sub(/[[:space:]]+$/,"",s); return s }
       BEGIN{ w=norm(want); wl=level(w); found=0 }
-      /^#+[[:space:]]/ {
+      # A "# ..." line inside a fenced code block is code, not a heading.
+      /^[[:space:]]*(```|~~~)/ { fence=!fence; if(found) print; next }
+      !fence && /^#+[[:space:]]/ {
         if(found && level($0)<=wl){ exit }
         if(!found && norm($0)==w){ found=1; print; next }
       }
@@ -4033,8 +4046,9 @@ cmd_bookmark() {
 	f=$(_resolve_session_path "$thread") || die "no such session: $thread (looked in each vault's sessions folder and its _archive/)"
 	printf '%s▸ Bookmark: %s%s\n' "$B" "$thread" "$R"
 	awk '
-    /^## (Bookmark|Pinned)[[:space:]]*$/{show=1; print; next}
-    show && /^## /{show=0}
+    /^[[:space:]]*(```|~~~)/ { fence=!fence; if(show) print; next }
+    !fence && /^## (Bookmark|Pinned)[[:space:]]*$/{show=1; print; next}
+    !fence && show && /^## /{show=0}
     show{print}
   ' "$f"
 	return 0

@@ -84,7 +84,7 @@ regression test). Rough priority order.
   ignores `-v`; with one MOC file rg omits the filename prefix.
 - [ ] B14. `frontier`: a trailing `/` on a vault path zeroes inbound counts;
   double spaces in file names are squeezed.
-- [ ] B15. `cat --section` stops at a `#` line inside a fenced code block.
+- [x] B15. `cat --section` stops at a `#` line inside a fenced code block.
 - [ ] B16. `index` row cap cuts UTF-8 mid-character under mawk.
 - [x] B17. `-n abc` is not validated; an invalid regex silently returns no
   matches; `vaultmem -- index` still runs the subcommand.
@@ -105,7 +105,7 @@ regression test). Rough priority order.
   `sessions`/`next`/`groom` while `doctor` lowercases and reports clean.
 - [x] B24. CRLF notes: frontmatter fence `---\r` never matches, so every
   field reads empty.
-- [ ] B25. A `# comment` line inside frontmatter is read as the H1
+- [x] B25. A `# comment` line inside frontmatter is read as the H1
   (`_h1_glyph`, task titles).
 - [ ] B26. `init`'s `Templates/Session _index.md` fails `doctor` (NOALIAS,
   EMPTY-BOOKMARK).

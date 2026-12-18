@@ -2657,6 +2657,27 @@ seed_task() {
   [[ "$(echo "$output" | grep -n queued-item | cut -d: -f1)" -lt "$(echo "$output" | grep -n later-item | cut -d: -f1)" ]]
 }
 
+@test "a '# comment' line in frontmatter is not read as a task's title" {
+  seed_task "$OBS_JAY" commented next 1 "" "# owner: me"
+  run "$OM" -v jay next
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Title of commented"* ]]
+  [[ "$output" != *"owner: me"* ]]
+}
+
+@test "cat --section and bookmark treat '#' lines in a code fence as code" {
+  mkdir -p "$OBS_JAY/Notes" "$OBS_JAY/Sessions/fenced"
+  printf -- '# Doc\n## Setup\n```bash\n# install it\nmake\n## not a heading\n```\nafter the fence\n## Next\nnext body\n' >"$OBS_JAY/Notes/Doc.md"
+  run "$OM" -v jay cat Doc --section '## Setup'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"after the fence"* ]]
+  [[ "$output" != *"next body"* ]]
+  printf -- '---\nstatus: active\naliases: [fenced]\n---\n# fenced\n## Bookmark\nLast: x\n## Pinned\n```\n## kept\n```\npinned tail\n## Work log\nhidden\n' >"$OBS_JAY/Sessions/fenced/_index.md"
+  run "$OM" -v jay bookmark fenced
+  [[ "$output" == *"pinned tail"* ]]
+  [[ "$output" != *"hidden"* ]]
+}
+
 @test "next orders longest-waiting first within a status band" {
   seed_task "$OBS_JAY" fresh backlog 1
   seed_task "$OBS_JAY" ancient backlog 5
