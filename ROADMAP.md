@@ -90,10 +90,10 @@ regression test). Rough priority order.
   matches; `vaultmem -- index` still runs the subcommand.
 
 ### Lifecycle
-- [ ] B18. `task --promote --apply` resolves `project:` with `_resolve_path`,
+- [x] B18. `task --promote --apply` resolves `project:` with `_resolve_path`,
   so it can append the `## Sessions` row to a session note or another vault;
   it rejects glyph-named Projects. `project <name>` shares the root cause.
-- [ ] B19. `--promote --apply` does not check the task's status (re-promotes
+- [x] B19. `--promote --apply` does not check the task's status (re-promotes
   `active`/`done` tasks, overwriting `session:`).
 - [x] B20. `_first_glob "$v/Projects/"*" $proj.md"` matches `🟢 Big Proj.md`
   for `Proj` (groom, doctor, INDEX-DRIFT).
@@ -110,7 +110,7 @@ regression test). Rough priority order.
 - [ ] B26. `init`'s `Templates/Session _index.md` fails `doctor` (NOALIAS,
   EMPTY-BOOKMARK).
 - [ ] B27. `nudge` is gated on `Home.md`, which docs/config.md does not list.
-- [ ] B28. SCHEMA § Promotion lists the write order differently from the code
+- [x] B28. SCHEMA § Promotion lists the write order differently from the code
   and usage text.
 
 ## Next steps after the backlog

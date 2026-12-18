@@ -151,12 +151,17 @@ point of a personal backlog.
 
 Promotion is a **conversion, not a copy**: one unit of work keeps one identity
 across the two tiers. `vaultmem task <slug> --promote` prints the recipe and
-writes nothing (a half-applied mutation across two folders would strand a task
-pointing at a session that does not exist). Applying it means:
+writes nothing; `--promote --apply` writes it. The writes happen in this order,
+so a failure part-way can only leave a harmless orphaned session note, never a
+task pointing at a session that does not exist:
 
 1. `Sessions/<slug>/_index.md` is created with `task: <slug>`.
-2. The task flips to `status: active` with `session: <slug>`.
-3. The Project's `## Sessions` index gains the session row.
+2. The Project's `## Sessions` index gains the session row.
+3. The task flips to `status: active` with `session: <slug>`.
+
+`--apply` refuses, writing nothing, when the task is not `backlog`/`next`, is
+`blocked_by` something, `Sessions/<slug>/` already exists, or `project:` names
+no note in the same vault's `Projects/` (a glyph-prefixed filename counts).
 
 The brief is **not** restated in the session — the session links `[[<slug>]]`
 and its `## Bookmark` carries live state. Duplicating it is how the two drift.

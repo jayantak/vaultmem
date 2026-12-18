@@ -3132,10 +3132,42 @@ cmd_projects() {
 }
 
 # --- subcommand: project <name> (one consolidated view) ------------------------
+# Path of the Project note named $2 in vault root $1: Projects/<name>.md, a
+# glyph-prefixed "Projects/<glyph> <name>.md", or (case-insensitively) any
+# Projects/*.md whose glyph-stripped basename is <name>. Only Projects/ is
+# looked in (never _archive/), so a session or other note that merely carries
+# the name as an alias is never taken for the Project.
+_project_in() { # $1 = vault root, $2 = name
+	local dir="$1/Projects" name hit f b lname
+	name=$(_strip_status_glyph "$2")
+	[ -n "$name" ] && [ -d "$dir" ] || return 1
+	if [ -f "$dir/$name.md" ]; then
+		printf '%s' "$dir/$name.md"
+		return 0
+	fi
+	hit=$(_glyph_path "$dir" "$name" .md) && {
+		printf '%s' "$hit"
+		return 0
+	}
+	lname=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')
+	for f in "$dir"/*.md; do
+		[ -f "$f" ] || continue
+		b=$(_strip_status_glyph "$(basename "${f%.md}")")
+		if [ "$(printf '%s' "$b" | tr '[:upper:]' '[:lower:]')" = "$lname" ]; then
+			printf '%s' "$f"
+			return 0
+		fi
+	done
+	return 1
+}
+
 cmd_project() {
-	local name="$1" pf root
+	local name="$1" pf="" root r
 	[ -n "$name" ] || die "usage: vaultmem project <name>"
-	pf=$(_resolve_path "$name") || die "no Project note: $name (looked in Projects/)"
+	while IFS= read -r r; do
+		pf=$(_project_in "$r" "$name") && break
+	done < <(_link_roots)
+	[ -n "$pf" ] || die "no Project note: $name (looked in Projects/)"
 	root="${pf%/Projects/*}"
 	printf '%s▸ Project: %s%s\n' "$B" "$name" "$R"
 	local repos linear moc
@@ -3320,11 +3352,20 @@ _promote_task_apply() { # $1 = task file, $2 = slug
 	local sess_dir="$root/Sessions/$slug"
 
 	# --- preflight: refuse before writing anything -----------------------------
+	local st
+	st=$(_fm_status "$f")
+	case "${st:-backlog}" in
+	backlog | next) ;;
+	*) die "task $slug has status: $st — only a backlog or next task can be promoted (an active task already has a session)" ;;
+	esac
 	[ -n "$blocked" ] && die "task $slug is blocked by $blocked — resolve that first, or drop blocked_by, before promoting"
 	[ -e "$sess_dir" ] && die "Sessions/$slug/ already exists — refusing to promote over it (pick a different slug, or this task was already promoted)"
 	[ -n "$proj" ] || die "task $slug has no project: field — --apply needs a Project note to append the session index row to"
 	local pf
-	pf=$(_resolve_path "$proj") || die "task $slug names project \"$proj\", which does not resolve to a Project note — fix project: or create Projects/$proj.md first"
+	# Only this vault's Projects/: _resolve_path would also accept a session
+	# note or another vault's note that carries the name as an alias, and the
+	# ## Sessions row would be appended there.
+	pf=$(_project_in "$root" "$proj") || die "task $slug names project \"$proj\", which does not resolve to a note in this vault's Projects/ — fix project: or create Projects/$proj.md first"
 
 	local now
 	now=$(date +'%Y-%m-%d %H:%M')

@@ -5159,3 +5159,43 @@ lint_rejects() {
   [ "$status" -eq 0 ]
   grep -q '(status: archived)' "$OBS_FLO/Projects/🟢 Proj.md"
 }
+
+@test "task --promote --apply only appends to a Project in this vault's Projects/" {
+  local V="$OBS_FLO"
+  mkdir -p "$V/Sessions/infra" "$V/Tasks" "$V/Projects"
+  printf -- '---\nthread: infra\nstatus: active\naliases: [infra]\n---\n# infra\n' >"$V/Sessions/infra/_index.md"
+  printf -- '---\nstatus: backlog\nproject: infra\nupdated: 2026-12-10\n---\n# t2\n' >"$V/Tasks/t2.md"
+  run "$OM" -v flo task t2 --promote --apply
+  [ "$status" -ne 0 ]
+  [ ! -e "$V/Sessions/t2" ]
+  ! grep -q 't2' "$V/Sessions/infra/_index.md"
+  # A glyph-named Project is accepted.
+  printf -- '---\ntype: project\nstatus: active\n---\n## Sessions\n' >"$V/Projects/🟢 Widget.md"
+  printf -- '---\nstatus: next\nproject: Widget\nupdated: 2026-12-10\n---\n# t3\n' >"$V/Tasks/t3.md"
+  run "$OM" -v flo task t3 --promote --apply
+  [ "$status" -eq 0 ]
+  grep -q '\[\[t3\]\]' "$V/Projects/🟢 Widget.md"
+}
+
+@test "task --promote --apply refuses an active or done task" {
+  local V="$OBS_FLO"
+  mkdir -p "$V/Tasks" "$V/Projects"
+  printf -- '---\ntype: project\nstatus: active\n---\n## Sessions\n' >"$V/Projects/Auth.md"
+  printf -- '---\nstatus: active\nsession: auth-work\nproject: Auth\nupdated: 2026-12-17\n---\n' >"$V/Tasks/fix-auth.md"
+  run "$OM" -v flo task fix-auth --promote --apply
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"status: active"* ]]
+  grep -q '^session: auth-work' "$V/Tasks/fix-auth.md"
+  [ ! -e "$V/Sessions/fix-auth" ]
+}
+
+@test "project <name> finds glyph-named Projects and ignores session aliases" {
+  mkdir -p "$OBS_FLO/Sessions/infra" "$OBS_FLO/Projects"
+  printf -- '---\nthread: infra\nstatus: active\naliases: [infra]\n---\n# infra\n' >"$OBS_FLO/Sessions/infra/_index.md"
+  printf -- '---\ntype: project\nstatus: active\n---\n# Widget\n' >"$OBS_FLO/Projects/🟢 Widget.md"
+  run "$OM" -v flo project Widget
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Project: Widget"* ]]
+  run "$OM" -v flo project infra
+  [ "$status" -ne 0 ]
+}
