@@ -171,7 +171,8 @@
 #
 # Design notes:
 #   - Curated hits (Home.md Agent Index + MOCs/) come first: they are
-#     human/agent-curated summaries, the highest-signal entry points.
+#     human/agent-curated summaries, the highest-signal entry points. They come
+#     from the primary vault, or from the `-v` vault when one is picked.
 #   - Content hits are raw ripgrep over note bodies, ranked by match count and capped for frugality.
 #   - `status`/`sessions`/`verify`/`nudge` are fail-quiet: an unmounted/
 #     unconfigured vault (or a non-vault path for `verify`) prints nothing and
@@ -2388,7 +2389,7 @@ EOF
 
 # Filter stdin to lines containing EVERY term (per-line AND), for the curated
 # index rows — each row is one self-contained record, so the AND applies within
-# the line rather than across a file. A chain of `grep -i` is the whole trick;
+# the line rather than across a file. A chain of `rg -i` is the whole trick;
 # terms stay regex, matching the file-level pass.
 _filter_all_terms() {
 	local term
@@ -2405,7 +2406,9 @@ EOF
 	local out
 	out=$(cat)
 	for term in "${chain[@]}"; do
-		out=$(printf '%s\n' "$out" | grep -i -e "$term" 2>/dev/null) || {
+		# rg, not grep: the same regex dialect as the content pass, so a term
+		# like 'AD-4[0-9]{2}' keeps the index rows it matches there.
+		out=$(printf '%s\n' "$out" | rg -i -e "$term" 2>/dev/null) || {
 			return 0 # a term matched nothing: no curated rows survive
 		}
 	done
@@ -2476,15 +2479,28 @@ cmd_search() {
 	# applies per ROW: every term must appear in the same row. Alternation here
 	# would make a long query match nearly every row — these lines are paragraph-
 	# sized, so any one term hits — burying the result in a wall of index dump.
-	local curated mocs_name term
+	# The index is the primary vault's, unless -v picked a vault: then it is
+	# that vault's own home note and MOCs, never another vault's rows.
+	local curated mocs_name term chome="$PRIMARY_HOME" cmocs="$PRIMARY_MOCS" cwhich=primary
+	if [ "$SEL" != both ]; then
+		local _cp _ch _cm
+		IFS=$'\t' read -r _ _cp _ _ _ch _cm _ <<<"$(printf '%s\n' "$_REG" | awk -F'\t' -v id="$SEL" '$1==id{print; exit}')"
+		if [ "$_cp/${_ch:-Home.md}" != "$PRIMARY_HOME" ]; then
+			chome="$_cp/${_ch:-Home.md}"
+			cmocs="$_cp/${_cm:-MOCs}"
+			cwhich="$SEL"
+		fi
+	fi
 	alt=$(_search_alt "$query")
-	mocs_name=$(basename "$PRIMARY_MOCS")
+	mocs_name=$(basename "$cmocs")
+	# -H: with a single MOC file rg would drop the file name, and the sed below
+	# could not turn it into the "MOC: " prefix.
 	curated=$({
-		[ -f "$PRIMARY_HOME" ] && rg -iN -e "$alt" "$PRIMARY_HOME" 2>/dev/null
-		[ -d "$PRIMARY_MOCS" ] && rg -iN -e "$alt" "$PRIMARY_MOCS"/*.md 2>/dev/null | sed -E "s#^.*/$mocs_name/#MOC: #"
+		[ -f "$chome" ] && rg -iN -e "$alt" "$chome" 2>/dev/null
+		[ -d "$cmocs" ] && rg -iN -H -e "$alt" "$cmocs"/*.md 2>/dev/null | sed -E "s#^.*/$mocs_name/#MOC: #"
 	} | grep -E '\[\[' | _filter_all_terms "$query" | head -n "$LIMIT")
 	if [ -n "$curated" ]; then
-		printf '%s▸ Curated index (primary Home.md + MOCs)%s\n' "$B" "$R"
+		printf '%s▸ Curated index (%s Home.md + MOCs)%s\n' "$B" "$cwhich" "$R"
 		printf '%s\n\n' "$curated"
 	fi
 
@@ -4609,7 +4625,7 @@ while [ $# -gt 0 ]; do
 		shift 2
 		;;
 	-h | --help)
-		sed -n '4,185p' "$0"
+		sed -n '4,186p' "$0"
 		exit 0
 		;;
 	*)
@@ -4676,7 +4692,7 @@ if ! command -v rg >/dev/null 2>&1; then
 fi
 
 case "${ARGS[0]:-}" in
-"") sed -n '4,185p' "$0" ;; # no args → print usage
+"") sed -n '4,186p' "$0" ;; # no args → print usage
 status) cmd_status ;;
 nudge) cmd_nudge "${ARGS[@]:1}" ;;
 index) cmd_index "${ARGS[1]:-}" ;;

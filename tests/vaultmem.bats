@@ -718,6 +718,23 @@ assert "\a" in rows[0]["text"] and "\f" in rows[0]["text"]
 '
 }
 
+@test "search: curated rows come from the -v vault, keep {n} regexes, and prefix a lone MOC" {
+  printf -- '# Home\n<!-- AGENT-INDEX:START -->\n| [[FloNote]] | flo row about AD-412 |\n<!-- AGENT-INDEX:END -->\n' >"$OBS_FLO/Home.md"
+  mkdir -p "$OBS_JAY/MOCs"
+  printf -- '# Home\n<!-- AGENT-INDEX:START -->\n| [[JayNote]] | jay row about AD-413 |\n<!-- AGENT-INDEX:END -->\n' >"$OBS_JAY/Home.md"
+  printf -- '- [[JayNote]] — the AD-413 write-up\n' >"$OBS_JAY/MOCs/MOC - Only.md"
+  run "$OM" -v jay 'AD-4[0-9]{2}'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Curated index (jay Home.md + MOCs)"* ]]
+  [[ "$output" == *"jay row about AD-413"* ]]
+  [[ "$output" == *"MOC: MOC - Only.md:- [[JayNote]]"* ]]
+  [[ "$output" != *"flo row"* ]]
+  run "$OM" -v flo 'AD-4[0-9]{2}'
+  [[ "$output" == *"Curated index (primary Home.md + MOCs)"* ]]
+  [[ "$output" == *"flo row about AD-412"* ]]
+  [[ "$output" != *"jay row"* ]]
+}
+
 @test "search --format json prints [] on no matches" {
   seed_search_notes
   run "$OM" -v jay --format json zzznomatchzzz

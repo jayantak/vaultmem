@@ -79,7 +79,7 @@ regression test). Rough priority order.
   folder part of `[[A/Note]]` and treats `[`, `*`, `?` in names as globs.
 - [x] B12. `--format json`: control characters are not escaped, and a `:` in
   a file path breaks the file/line split.
-- [ ] B13. Curated (Agent Index) filter uses `grep -i` (BRE) while content
+- [x] B13. Curated (Agent Index) filter uses `grep -i` (BRE) while content
   search uses rg, so `'AD-4[0-9]{2}'` drops index rows; the curated block
   ignores `-v`; with one MOC file rg omits the filename prefix.
 - [ ] B14. `frontier`: a trailing `/` on a vault path zeroes inbound counts;
