@@ -1473,6 +1473,66 @@ EOF
   [[ "$output" == *"_index.md"* ]]
 }
 
+@test "nudge runs on a vault with no Home.md (sessions need no curated index)" {
+  mkdir -p "$OBS_JAY/Sessions/live" "$OBS_JAY/Projects"
+  printf -- '---\nstatus: active\n---\n# live\n' >"$OBS_JAY/Sessions/live/_index.md"
+  run "$OM" nudge # plants the stamp
+  [ "$status" -eq 0 ]
+  [ -e "$XDG_CACHE_HOME/vaultmem/nudge-stamp" ]
+  sleep 1
+  printf -- '---\ntype: project\n---\n# Notes\n' >"$OBS_JAY/Projects/Notes.md"
+  run "$OM" nudge
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"_index.md"* ]]
+}
+
+@test "nudge plants no stamp when no registered vault is mounted" {
+  rm -rf "$OBS_FLO" "$OBS_JAY"
+  run "$OM" nudge
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ ! -e "$XDG_CACHE_HOME/vaultmem/nudge-stamp" ]
+}
+
+@test "sessions prints nothing with no config (fail-quiet)" {
+  export VAULTMEM_CONFIG="$BATS_TEST_TMPDIR/absent.toml"
+  unset OBS_FLO OBS_JAY
+  run "$OM" sessions
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "sessions prints nothing when no registered vault is mounted" {
+  rm -rf "$OBS_FLO" "$OBS_JAY"
+  run "$OM" sessions
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "hook commands stay silent without ripgrep; other commands still require it" {
+  # A PATH holding every tool on the real PATH except rg.
+  local bin="$BATS_TEST_TMPDIR/norg" d f
+  mkdir -p "$bin"
+  local IFS=:
+  for d in $PATH; do
+    [ -d "$d" ] || continue
+    for f in "$d"/*; do
+      [ "${f##*/}" = rg ] && continue
+      [ -e "$bin/${f##*/}" ] || ln -s "$f" "$bin/${f##*/}" 2>/dev/null || true
+    done
+  done
+  unset IFS
+  printf -- '---\nschema: 1\n---\n# Home\n<!-- AGENT-INDEX:START -->\n<!-- AGENT-INDEX:END -->\n' >"$OBS_JAY/Home.md"
+  for c in status sessions nudge verify; do
+    run env PATH="$bin" "$OM" "$c"
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+  done
+  run env PATH="$bin" "$OM" projects
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"ripgrep"* ]]
+}
+
 @test "path prints the flo vault root" {
   run "$OM" path flo
   [ "$status" -eq 0 ]

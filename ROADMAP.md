@@ -64,7 +64,7 @@ regression test). Rough priority order.
 - [ ] B6. `which`: relative dir arg is not made absolute; owner matches should
   win across all vaults before path matches (docs/config.md), but rules are
   checked per vault in config order.
-- [ ] B7. `status`/`sessions`/`nudge` exit 1 when `rg` is missing (the rg
+- [x] B7. `status`/`sessions`/`nudge` exit 1 when `rg` is missing (the rg
   check runs before dispatch). `sessions` with no config / unmounted vault
   prints the picker instead of nothing.
 - [ ] B8. The `sessions = "…"` config key is parsed but every lifecycle
@@ -109,7 +109,7 @@ regression test). Rough priority order.
   (`_h1_glyph`, task titles).
 - [ ] B26. `init`'s `Templates/Session _index.md` fails `doctor` (NOALIAS,
   EMPTY-BOOKMARK).
-- [ ] B27. `nudge` is gated on `Home.md`, which docs/config.md does not list.
+- [x] B27. `nudge` is gated on `Home.md`, which docs/config.md does not list.
 - [x] B28. SCHEMA § Promotion lists the write order differently from the code
   and usage text.
 

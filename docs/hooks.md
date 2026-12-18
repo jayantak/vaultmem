@@ -23,7 +23,8 @@ Two commands belong on the hook:
 - `vaultmem sessions` — the grouped session picker plus the AGENT DIRECTIVE line.
 
 Both are **fail-quiet by contract**: if no vault is mounted (path missing, cloud
-drive not synced, no config yet) they print nothing and exit `0`. A hook wrapped
+drive not synced, no config yet) or `rg` is not installed, they print nothing
+and exit `0`. A hook wrapped
 in a `command -v vaultmem >/dev/null &&` guard therefore can **never** break a
 session start — on a machine without vaultmem, or with an unmounted vault, the
 session opens exactly as it would with no hook at all. Wire it once and forget it.

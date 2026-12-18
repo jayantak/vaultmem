@@ -509,8 +509,6 @@ else
 	R=''
 fi
 
-command -v rg >/dev/null 2>&1 || die "ripgrep (rg) not found — brew install ripgrep"
-
 # --- subcommand: status (fail-quiet; for SessionStart hook) --------------------
 cmd_status() {
 	[ -f "$PRIMARY_HOME" ] || exit 0
@@ -546,7 +544,12 @@ cmd_nudge() {
 	# --judge was the old opt-in; `nudge` in [ext.jev] hooks is now the only
 	# consent. Accepted until the next breaking release, silent on stdout for the hook path.
 	[ "${1:-}" = --judge ] && _deprecated "nudge --judge" "nudge (list nudge in [ext.jev] hooks)"
-	[ -f "$PRIMARY_HOME" ] || exit 0
+	# Gate on a mounted vault, not on Home.md: a vault may carry sessions with
+	# no curated index (docs/config.md § Per-vault Agent-Index gating).
+	local -a roots=()
+	local r
+	while IFS= read -r r; do [ -n "$r" ] && [ -d "$r" ] && roots+=("$r"); done < <(_link_roots)
+	[ "${#roots[@]}" -gt 0 ] || exit 0
 	local dir stamp
 	dir=$(_nudge_stamp_dir)
 	stamp=$(_nudge_stamp_file)
@@ -555,10 +558,6 @@ cmd_nudge() {
 		touch "$stamp" 2>/dev/null
 		exit 0
 	fi
-	local -a roots=()
-	local r
-	while IFS= read -r r; do roots+=("$r"); done < <(_link_roots)
-	[ "${#roots[@]}" -gt 0 ] || exit 0
 	# Any note touched since the stamp, anywhere in a registered vault.
 	local touched idx_touched=""
 	touched=$(find "${roots[@]}" -type f -name '*.md' -newer "$stamp" -not -path '*/Templates/*' 2>/dev/null | head -1)
@@ -1554,6 +1553,13 @@ cmd_which() {
 # the picker + directive even with no Sessions dirs. CAP keeps the line bounded.
 cmd_sessions() {
 	local CAP=6 now n=0 out="" part
+	# Fail-quiet contract: no config, or no registered vault mounted, prints
+	# nothing (not an empty picker) so a SessionStart hook stays silent.
+	local _vp _any=0
+	while IFS=$'\t' read -r _ _vp _; do
+		[ -n "$_vp" ] && [ -d "$_vp" ] && _any=1
+	done <<<"$_REG"
+	[ "$_any" = 1 ] || return 0
 	now=$(date +%s)
 	_list_vault() { # $1 = vault root, $2 = label
 		local root="$1" label="$2" rows body="" shown=0
@@ -4648,6 +4654,17 @@ case "${ARGS[0]:-}" in
 status | sessions | verify | nudge | which | init | doctor | jev | judge | _jev | "") ;;
 *) [ "${REG_HAVE_PATH:-0}" = 1 ] || die "no vault configured — create $VAULTMEM_CONFIG (run 'vaultmem init --config') or set OBS_FLO/OBS_JAY (legacy)" ;;
 esac
+
+# ripgrep is required everywhere except the fail-quiet hook paths (which must
+# exit 0 and print nothing, never break a session start or a turn) and the
+# commands that never search: usage, init and the jev shim.
+if ! command -v rg >/dev/null 2>&1; then
+	case "${ARGS[0]:-}" in
+	status | sessions | verify | nudge) exit 0 ;;
+	init | jev | judge | _jev | "") ;;
+	*) die "ripgrep (rg) not found — brew install ripgrep" ;;
+	esac
+fi
 
 case "${ARGS[0]:-}" in
 "") sed -n '4,185p' "$0" ;; # no args → print usage
