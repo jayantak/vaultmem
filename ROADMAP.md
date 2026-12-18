@@ -73,7 +73,7 @@ regression test). Rough priority order.
 ### Graph and search
 - [x] B9. Whole-vault `dangling` never prints the source note: `_resolve_path`
   reads into an undeclared `f`, clobbering the caller's loop variable.
-- [ ] B10. `backlinks` builds its regex from the raw note name (parentheses,
+- [x] B10. `backlinks` builds its regex from the raw note name (parentheses,
   `+` etc. break it); misses inline `aliases: [A, B]` and `[[X\|alias]]`.
 - [x] B11. `_resolve_path`: `find -iname "$base.md" | head -1` ignores the
   folder part of `[[A/Note]]` and treats `[`, `*`, `?` in names as globs.

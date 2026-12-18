@@ -332,6 +332,33 @@ EOF
   [[ "$output" == *"People/Ada.md"* ]]
 }
 
+@test "backlinks treats regex characters in the note name literally" {
+  mkdir -p "$OBS_FLO/Notes"
+  printf -- '# C++ (notes)\n' >"$OBS_FLO/Notes/C++ (notes).md"
+  printf -- 'see [[C++ (notes)]]\n' >"$OBS_FLO/Notes/Linker.md"
+  printf -- 'see [[CCC notes]]\n' >"$OBS_FLO/Notes/Decoy.md"
+  run "$OM" -v flo backlinks "C++ (notes)"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Notes/Linker.md"* ]]
+  [[ "$output" != *"Decoy.md"* ]]
+  [[ "$output" == *"matching: C++ (notes)"* ]]
+}
+
+@test "backlinks follows inline aliases and the table-escaped alias pipe" {
+  mkdir -p "$OBS_FLO/Notes"
+  printf -- '---\naliases: [Gizmo, "The Gadget"]\n---\n# Widget\n' >"$OBS_FLO/Notes/Widget.md"
+  printf -- 'uses [[Gizmo]]\n' >"$OBS_FLO/Notes/A.md"
+  printf -- 'uses [[The Gadget|it]]\n' >"$OBS_FLO/Notes/B.md"
+  printf -- '| x | [[Widget\\|w]] |\n' >"$OBS_FLO/Notes/C.md"
+  run "$OM" -v flo backlinks "Widget"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Notes/A.md"* ]]
+  [[ "$output" == *"Notes/B.md"* ]]
+  [[ "$output" == *"Notes/C.md"* ]]
+  run "$OM" -v flo links "C"
+  [[ "$output" == *"✓ [[Widget]]"* ]]
+}
+
 @test "dangling surfaces only the unresolved link" {
   seed_graph
   run "$OM" -v flo dangling

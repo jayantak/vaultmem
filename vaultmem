@@ -1172,23 +1172,9 @@ _deep_scan() { # $1 = vault root, $2 = 1 if this is the primary (agent-index) va
 
 	# Inbound-edge set: invert cmd_backlinks — one rg pass per candidate over
 	# every note in the vault, matching basename or any frontmatter alias.
-	local base alt pat hf found
+	local pat hf found
 	for f in "${candidates[@]}"; do
-		base="$(basename "${f%.md}")"
-		local -a term_list=("$base")
-		while IFS= read -r a; do [ -n "$a" ] && term_list+=("$a"); done < <(
-			awk '{ sub(/\r$/, "") } NR==1 && $0!="---"{exit} NR==1{next} $0=="---"{exit}
-           /^aliases:[[:space:]]*\[/{s=$0; sub(/^aliases:[[:space:]]*\[/,"",s); sub(/\].*/,"",s);
-             n=split(s,a,","); for(i=1;i<=n;i++){gsub(/^[[:space:]"'"'"']+|[[:space:]"'"'"']+$/,"",a[i]); if(a[i]!="")print a[i]}
-             next}
-           /^aliases:[[:space:]]*$/{al=1; next}
-           al && /^[[:space:]]*-[[:space:]]*/{v=$0; sub(/^[[:space:]]*-[[:space:]]*/,"",v);
-             gsub(/^["'"'"']+|["'"'"']+$/,"",v); gsub(/[[:space:]]+$/,"",v); print v; next}
-           al && /^[^[:space:]-]/{al=0}' "$f"
-		)
-		alt=$(printf '%s|' "${term_list[@]}")
-		alt="${alt%|}"
-		pat="\\[\\[([^]]*/)?(${alt})([|#^][^]]*)?\\]\\]"
+		pat=$(_link_names "$f" | _link_pattern)
 		found=0
 		while IFS= read -r hf; do
 			[ -n "$hf" ] || continue
@@ -2876,6 +2862,7 @@ _clean_target() {
 	t="${t#\[\[}"
 	t="${t%\]\]}"
 	t="${t%%|*}"
+	t="${t%\\}" # [[X\|alias]]: the pipe escaped inside a markdown table
 	t="${t%%#*}"
 	t="${t%%^*}"
 	t="${t#"${t%%[![:space:]]*}"}"
@@ -3014,6 +3001,38 @@ _outbound_targets() {
 		esac
 		printf '%s\n' "$t"
 	done | awk '!seen[$0]++'
+}
+
+# A note's link names, one per line: its basename, then every frontmatter alias
+# (block list, inline [A, B], or a bare scalar). Used to find inbound links.
+_link_names() { # $1 = note path
+	basename "${1%.md}"
+	awk '{ sub(/\r$/, "") } NR==1 && $0!="---"{exit} NR==1{next} $0=="---"{exit}
+       /^aliases:[[:space:]]*$/{al=1; next}
+       /^aliases:[[:space:]]*[^[:space:]]/{ # inline: [A, B] or a bare scalar
+         v=$0; sub(/^aliases:[[:space:]]*/,"",v); sub(/[[:space:]]+$/,"",v)
+         if (v ~ /^\[/) { sub(/^\[/,"",v); sub(/\][[:space:]]*$/,"",v) }
+         n=split(v, parts, ",")
+         for (i=1; i<=n; i++) { x=parts[i]; gsub(/^[[:space:]]+|[[:space:]]+$/,"",x)
+           gsub(/^["'"'"']+|["'"'"']+$/,"",x); if (x!="") print x }
+         next }
+       al && /^[[:space:]]*-[[:space:]]*/{v=$0; sub(/^[[:space:]]*-[[:space:]]*/,"",v);
+         gsub(/^["'"'"']+|["'"'"']+$/,"",v); gsub(/[[:space:]]+$/,"",v); if (v!="") print v; next}
+       al && /^[^[:space:]-]/{al=0}' "$1"
+}
+
+# An rg pattern matching a [[wikilink]] to any of the names on stdin:
+# [[ (optional folder/) (name) (optional |display / #heading / ^block) ]].
+# Names are literal, never regex (a note called "C++ (notes)" matches itself),
+# and the alias pipe may be escaped, as it is inside a markdown table.
+_link_pattern() {
+	local alt="" t
+	while IFS= read -r t; do
+		[ -n "$t" ] || continue
+		t=$(printf '%s' "$t" | sed 's/[][\\.^$*+?(){}|]/\\&/g')
+		alt="${alt}${alt:+|}${t}"
+	done
+	printf '%s' "\\[\\[([^]]*/)?(${alt})(\\\\?[|#^][^]]*)?\\]\\]"
 }
 
 # Read one scalar frontmatter field from a note. Prints the value (surrounding
@@ -3584,23 +3603,14 @@ cmd_links() {
 cmd_backlinks() {
 	local note
 	note=$(_resolve_path "$1") || die "no such note: $1 (try 'vaultmem resolve')"
-	local base
-	base="$(basename "${note%.md}")"
-	# search terms = basename + any frontmatter aliases of the target note
-	local -a terms=("$base")
-	while IFS= read -r a; do [ -n "$a" ] && terms+=("$a"); done < <(
-		awk '{ sub(/\r$/, "") } NR==1 && $0!="---"{exit} NR==1{next} $0=="---"{exit}
-         /^aliases:[[:space:]]*$/{al=1; next}
-         al && /^[[:space:]]*-[[:space:]]*/{v=$0; sub(/^[[:space:]]*-[[:space:]]*/,"",v);
-           gsub(/^["'"'"']+|["'"'"']+$/,"",v); print v; next}
-         al && /^[^[:space:]-]/{al=0}' "$note"
-	)
-	local alt
-	alt=$(printf '%s|' "${terms[@]}")
-	alt="${alt%|}"
-	# [[ (optional folder/) (term) (optional |display / #heading / ^block) ]]
-	local pat="\\[\\[([^]]*/)?(${alt})([|#^][^]]*)?\\]\\]"
-	printf '%s▸ Backlinks to %s  (matching: %s)%s\n' "$B" "${note##*/Obsidian/}" "$alt" "$R"
+	local -a terms=()
+	local a
+	while IFS= read -r a; do [ -n "$a" ] && terms+=("$a"); done < <(_link_names "$note")
+	local pat
+	pat=$(printf '%s\n' "${terms[@]}" | _link_pattern)
+	local shown
+	shown=$(printf '%s|' "${terms[@]}")
+	printf '%s▸ Backlinks to %s  (matching: %s)%s\n' "$B" "${note##*/Obsidian/}" "${shown%|}" "$R"
 	local -a roots=()
 	local r
 	while IFS= read -r r; do roots+=("$r"); done < <(_link_roots)
