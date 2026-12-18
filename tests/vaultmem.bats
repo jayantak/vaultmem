@@ -702,6 +702,22 @@ seed_search_notes() {
   [[ "$output" == *"]" ]]
 }
 
+@test "search --format json survives a ':' and '\\' in paths and control characters in text" {
+  command -v python3 >/dev/null || skip "python3 not installed"
+  mkdir -p "$OBS_JAY/Notes/a:b"
+  printf -- '# x\nneedle with a bell \007 and a form feed \f here\n' >"$OBS_JAY/Notes/a:b/c\\d.md"
+  run "$OM" -v jay --format json needle
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | python3 -c '
+import json, sys
+rows = json.load(sys.stdin)
+assert len(rows) == 1, rows
+assert rows[0]["file"].endswith("Notes/a:b/c\\d.md"), rows[0]["file"]
+assert rows[0]["line"] == 2
+assert "\a" in rows[0]["text"] and "\f" in rows[0]["text"]
+'
+}
+
 @test "search --format json prints [] on no matches" {
   seed_search_notes
   run "$OM" -v jay --format json zzznomatchzzz

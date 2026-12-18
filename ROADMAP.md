@@ -77,7 +77,7 @@ regression test). Rough priority order.
   `+` etc. break it); misses inline `aliases: [A, B]` and `[[X\|alias]]`.
 - [x] B11. `_resolve_path`: `find -iname "$base.md" | head -1` ignores the
   folder part of `[[A/Note]]` and treats `[`, `*`, `?` in names as globs.
-- [ ] B12. `--format json`: control characters are not escaped, and a `:` in
+- [x] B12. `--format json`: control characters are not escaped, and a `:` in
   a file path breaks the file/line split.
 - [ ] B13. Curated (Agent Index) filter uses `grep -i` (BRE) while content
   search uses rg, so `'AD-4[0-9]{2}'` drops index rows; the curated block

@@ -1225,16 +1225,17 @@ _doctor_growth() {
 # touches doctor's exit code, because a probabilistic lint must not break CI or
 # a hook. Any extension failure prints no DRIFT section at all.
 
-# A multi-line string as a JSON string body: backslash, quote and tab escaped,
-# lines joined with \n, other control characters dropped. Text on stdin.
+# A multi-line string as a JSON string body: backslash, quote, tab and CR
+# escaped, lines joined with \n, other control characters as \u00XX. Text on stdin.
 _json_esc_ml() {
-	awk 'BEGIN{ ORS="" }
+	awk 'BEGIN{ ORS=""; for(i=1;i<32;i++) ord[sprintf("%c",i)]=i }
     { s=$0; o=""
       for(i=1;i<=length(s);i++){ c=substr(s,i,1)
         if(c=="\\") o=o "\\\\"
         else if(c=="\"") o=o "\\\""
         else if(c=="\t") o=o "\\t"
-        else if(c < " ") continue
+        else if(c=="\r") o=o "\\r"
+        else if(c in ord) o=o sprintf("\\u%04x", ord[c])
         else o=o c }
       if(NR>1) print "\\n"
       print o
@@ -2548,26 +2549,30 @@ _search_json() {
 	# File selection was AND; the line pull is OR (see _search_alt) so a note
 	# whose terms sit on different lines still yields excerpt objects.
 	alt=$(_search_alt "$query")
-	rg -iN -H -n --max-count 2 -e "$alt" "${files[@]}" 2>/dev/null | awk '
-    function esc(s,  o,i,c) {
-      o=""
-      for(i=1;i<=length(s);i++){ c=substr(s,i,1)
-        if(c=="\\") o=o "\\\\"
-        else if(c=="\"") o=o "\\\""
-        else if(c=="\t") o=o "\\t"
-        else if(c=="\r") o=o "\\r"
-        else o=o c }
-      return o
-    }
-    {
-      # rg -H -n output is file:line:text; split on the first two colons only, so
-      # a colon in the matched text stays in the text field.
-      p1=index($0,":"); file=substr($0,1,p1-1); rest=substr($0,p1+1)
-      p2=index(rest,":"); line=substr(rest,1,p2-1); text=substr(rest,p2+1)
-      printf "%s{\"file\":\"%s\",\"line\":%s,\"text\":\"%s\"}", (n++?",\n":"[\n"), esc(file), line, esc(text)
-    }
-    END{ if(n) printf "\n]\n"; else printf "[]\n" }
-  '
+	# One rg per file (the set is already capped at LIMIT) so the file name is
+	# never parsed out of rg's output: a ':' in a path cannot split it wrong.
+	for f in "${files[@]}"; do
+		# ENVIRON, not -v: awk -v would read backslashes in the path as escapes.
+		rg -iN -n --max-count 2 -e "$alt" -- "$f" 2>/dev/null | _SJ_FILE="$f" awk '
+      BEGIN{ file=ENVIRON["_SJ_FILE"]; for(i=1;i<32;i++) ord[sprintf("%c",i)]=i }
+      function esc(s,  o,i,c) {
+        o=""
+        for(i=1;i<=length(s);i++){ c=substr(s,i,1)
+          if(c=="\\") o=o "\\\\"
+          else if(c=="\"") o=o "\\\""
+          else if(c=="\t") o=o "\\t"
+          else if(c=="\r") o=o "\\r"
+          else if(c in ord) o=o sprintf("\\u%04x", ord[c])
+          else o=o c }
+        return o
+      }
+      {
+        # rg -n output is line:text; split on the first colon only, so a colon
+        # in the matched text stays in the text field.
+        p=index($0,":"); line=substr($0,1,p-1); text=substr($0,p+1)
+        printf "{\"file\":\"%s\",\"line\":%s,\"text\":\"%s\"}\n", esc(file), line, esc(text)
+      }'
+	done | awk '{ printf "%s%s", (n++ ? ",\n" : "[\n"), $0 } END{ if(n) printf "\n]\n"; else printf "[]\n" }'
 }
 
 # --- search --rerank: the Jev extension's `rerank` score (Jev design 8.3) ---
@@ -2767,6 +2772,7 @@ _search_json_ranked() {
 		[ -n "$f" ] || continue
 		rg -iN -n --max-count 2 -e "$alt" "$f" 2>/dev/null | while IFS= read -r l; do printf '%s\t%s\t%s\n' "${sc:-null}" "$f" "$l"; done
 	done | awk '
+    BEGIN{ for(i=1;i<32;i++) ord[sprintf("%c",i)]=i }
     function esc(s,  o,i,c) {
       o=""
       for(i=1;i<=length(s);i++){ c=substr(s,i,1)
@@ -2774,6 +2780,7 @@ _search_json_ranked() {
         else if(c=="\"") o=o "\\\""
         else if(c=="\t") o=o "\\t"
         else if(c=="\r") o=o "\\r"
+        else if(c in ord) o=o sprintf("\\u%04x", ord[c])
         else o=o c }
       return o
     }
@@ -3843,18 +3850,10 @@ _git_state_rows() { # $1 = _index.md path, $2 = thread
   ' "$1"
 }
 
-# JSON-escape one field (same hand-rolled rules as _search_json: bash 3.2 has
-# no printf %q-to-JSON, no jq dep).
+# JSON-escape one field (bash 3.2 has no printf %q-to-JSON, no jq dep). An
+# embedded newline becomes \n, so the result is always one valid JSON string.
 _json_esc() {
-	printf '%s' "$1" | awk '
-    { s=$0; o=""
-      for(i=1;i<=length(s);i++){ c=substr(s,i,1)
-        if(c=="\\") o=o "\\\\"
-        else if(c=="\"") o=o "\\\""
-        else if(c=="\t") o=o "\\t"
-        else o=o c }
-      print o
-    }'
+	printf '%s' "$1" | _json_esc_ml
 }
 
 cmd_worktrees() {
