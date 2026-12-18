@@ -1246,9 +1246,15 @@ cmd_prompt() {
 	fi
 	[ -n "$(tr -d '[:space:]' <"$text")" ] || prompt_skip "empty prompt"
 
-	local err=/dev/null rc
-	[ "${VAULTMEM_VERBOSE:-}" = "1" ] && err=/dev/stderr
-	(cmd_jev_ask prompt --vault "$vault" --gate asks_why --subject prompt) <"$text" >/dev/null 2>"$err"
+	# Verbose passes the child's stderr through unchanged. Do not write
+	# `2>/dev/stderr`: on Linux that reopens the file behind fd 2 with O_TRUNC,
+	# so the child's line is truncated and then overwritten by the parent's.
+	local rc
+	if [ "${VAULTMEM_VERBOSE:-}" = "1" ]; then
+		(cmd_jev_ask prompt --vault "$vault" --gate asks_why --subject prompt) <"$text" >/dev/null
+	else
+		(cmd_jev_ask prompt --vault "$vault" --gate asks_why --subject prompt) <"$text" >/dev/null 2>/dev/null
+	fi
 	rc=$?
 	[ "$rc" -eq 0 ] || prompt_skip "no confident yes (exit $rc)"
 	printf '%s\n' "$PROMPT_LINE"
