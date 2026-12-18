@@ -1745,36 +1745,59 @@ _groom_nudge() {
 	[ -n "$out" ] && printf '⚠ %s — run `vaultmem groom`' "$out"
 }
 
-# The exact match condition for "this Project note has a `## Sessions` line
-# that would flip for $2=thread": it must both link [[<thread>]] AND carry a
-# trailing status token (active|parked|done) right before the closing `)`, in
-# one of the documented formats `(status: <st>)`, `(<ISSUE>, <st>)`, `(<st>)`.
 # Shared by _flip_project_status (the real mutation) and cmd_groom --dry-run
-# (the preview) so the two can never drift apart — a line missing the status
-# token is real `groom`'s no-op case, and the preview must say so too.
-_project_line_would_flip() { # $1 = Project .md path, $2 = thread
-	local pf="$1" thread="$2"
-	[ -f "$pf" ] || return 1
-	awk -v t="$thread" '
-    index($0, "[[" t "]]") && /(active|parked|done)\)/ { found=1; exit }
-    END { exit !found }
-  ' "$pf"
+# (the preview, via _project_line_would_flip) so the two can never drift apart:
+# a row missing the status token is real `groom`'s no-op case, and the preview
+# must say so too.
+#
+# The `## Sessions` row in a Project note that links [[<thread>]] (also as
+# [[<thread>|x]], [[<thread>#h]] or the table-escaped [[<thread>\|x]]), with
+# its status token: the last word in the row's LAST (...) group, in the
+# documented shapes `(status: <st>)`, `(<ISSUE>, <st>)`, `(<st>)`. Rows outside
+# `## Sessions` are never touched. $3 = check (exit 0 when a row would flip)
+# or flip (print the note with that token set to `archived`).
+_project_row_awk() { # $1 = Project .md path, $2 = thread, $3 = check|flip
+	_PR_T="$2" awk -v mode="$3" '
+    BEGIN { t = ENVIRON["_PR_T"] }
+    function links(l) {
+      return index(l, "[[" t "]]") || index(l, "[[" t "|") || index(l, "[[" t "#") || index(l, "[[" t "\\|")
+    }
+    {
+      line = $0
+      if (line ~ /^## Sessions[[:space:]]*$/) { f = 1 }
+      else if (f && line ~ /^## /) { f = 0 }
+      else if (f && links(line)) {
+        cp = 0; for (i = length(line); i > 0; i--) if (substr(line, i, 1) == ")") { cp = i; break }
+        op = 0; for (i = cp - 1; i > 0; i--) if (substr(line, i, 1) == "(") { op = i; break }
+        if (op > 0) {
+          grp = substr(line, op + 1, cp - op - 1)
+          body = grp; sub(/[[:space:]]+$/, "", body)
+          tok = body; sub(/.*,[[:space:]]*/, "", tok); sub(/^status:[[:space:]]*/, "", tok)
+          if (tok ~ /^(active|parked|done)$/) {
+            found = 1
+            grp = substr(body, 1, length(body) - length(tok)) "archived" substr(grp, length(body) + 1)
+            line = substr(line, 1, op) grp substr(line, cp)
+          }
+        }
+      }
+      if (mode == "flip") print line
+    }
+    END { if (mode == "check") exit !found }
+  ' "$1"
 }
 
-# On the `## Sessions` line that links [[<thread>]] in a Project note, flip the
-# trailing status token (active|parked|done) to `archived`. Best-effort: the
-# status is always the word right before the closing `)` in the documented
-# formats `(status: <st>)`, `(<ISSUE>, <st>)`, `(<st>)`.
+_project_line_would_flip() { # $1 = Project .md path, $2 = thread
+	[ -f "$1" ] || return 1
+	_project_row_awk "$1" "$2" check
+}
+
+# On the `## Sessions` row that links [[<thread>]] in a Project note, flip the
+# trailing status token (active|parked|done) to `archived`. Best-effort.
 _flip_project_status() { # $1 = Project .md path, $2 = thread
 	local pf="$1" thread="$2" tmp
 	_project_line_would_flip "$pf" "$thread" || return 0
 	tmp=$(mktemp) || return 0
-	if awk -v t="$thread" '
-    index($0, "[[" t "]]") && /(active|parked|done)\)/ {
-      sub(/(active|parked|done)\)/, "archived)")
-    }
-    { print }
-  ' "$pf" >"$tmp"; then mv "$tmp" "$pf"; else rm -f "$tmp"; fi
+	if _project_row_awk "$pf" "$thread" flip >"$tmp"; then mv "$tmp" "$pf"; else rm -f "$tmp"; fi
 }
 
 # --- subcommand: groom (retire closed sessions; report cold-parked) ------------

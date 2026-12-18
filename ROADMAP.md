@@ -99,7 +99,7 @@ regression test). Rough priority order.
   for `Proj` (groom, doctor, INDEX-DRIFT).
 - [ ] B21. `groom --dry-run` says a done project is NOT archived because its
   done session has not moved yet; the real run archives it.
-- [ ] B22. `_flip_project_status` edits lines outside `## Sessions` and the
+- [x] B22. `_flip_project_status` edits lines outside `## Sessions` and the
   first status-like token rather than the row's trailing one.
 - [x] B23. Capitalized statuses (`Done`, `Active`, `Next`) vanish from
   `sessions`/`next`/`groom` while `doctor` lowercases and reports clean.

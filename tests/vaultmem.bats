@@ -493,6 +493,28 @@ EOF
   [ ! -e "$OBS_JAY/Threads/wrap-up" ]
 }
 
+@test "groom flips only the ## Sessions row's trailing token, alias links included" {
+  mkdir -p "$OBS_JAY/Projects" "$OBS_JAY/Sessions/wrap-up"
+  cat >"$OBS_JAY/Projects/proj.md" <<'EOF'
+---
+type: project
+status: active
+---
+# proj
+Background: [[wrap-up]] was (done) once before.
+## Sessions
+- [[wrap-up|the wrap]] — took the active) path (PROJ-1, done)
+## Notes
+- [[wrap-up]] (active)
+EOF
+  printf -- '---\nproject: proj\nstatus: done\n---\n# wrap-up\n' >"$OBS_JAY/Sessions/wrap-up/_index.md"
+  run "$OM" -v jay groom
+  [ "$status" -eq 0 ]
+  grep -qF -- '- [[wrap-up|the wrap]] — took the active) path (PROJ-1, archived)' "$OBS_JAY/Projects/proj.md"
+  grep -qF 'Background: [[wrap-up]] was (done) once before.' "$OBS_JAY/Projects/proj.md"
+  grep -qF -- '- [[wrap-up]] (active)' "$OBS_JAY/Projects/proj.md"
+}
+
 # --- session resume: bookmark ------------------------------------------------
 
 seed_bookmark_session() {
