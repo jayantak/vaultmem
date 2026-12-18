@@ -5136,3 +5136,16 @@ lint_rejects() {
   grep -q '^status: active' "$OBS_FLO/Tasks/t1.md"
   grep -q '^session: t1' "$OBS_FLO/Tasks/t1.md"
 }
+
+@test "a capitalized status (Done, Active, Next) is read like its lowercase form" {
+  mkdir -p "$OBS_FLO/Sessions/live" "$OBS_FLO/Sessions/old" "$OBS_FLO/Tasks"
+  printf -- '---\nstatus: Active\nupdated: %s\n---\n# live\n' "$(days_ago 1)" >"$OBS_FLO/Sessions/live/_index.md"
+  printf -- '---\nstatus: Done\nupdated: %s\n---\n# old\n' "$(days_ago 1)" >"$OBS_FLO/Sessions/old/_index.md"
+  printf -- '---\nstatus: Next\nupdated: 2026-12-01\n---\n# Pick me\n' >"$OBS_FLO/Tasks/pick.md"
+  run "$OM" -v flo sessions
+  [[ "$output" == *"live("* ]]
+  run "$OM" -v flo next
+  [[ "$output" == *"pick"*"[next]"* ]]
+  run "$OM" -v flo groom --dry-run
+  [[ "$output" == *"old"* ]]
+}

@@ -101,7 +101,7 @@ regression test). Rough priority order.
   done session has not moved yet; the real run archives it.
 - [ ] B22. `_flip_project_status` edits lines outside `## Sessions` and the
   first status-like token rather than the row's trailing one.
-- [ ] B23. Capitalized statuses (`Done`, `Active`, `Next`) vanish from
+- [x] B23. Capitalized statuses (`Done`, `Active`, `Next`) vanish from
   `sessions`/`next`/`groom` while `doctor` lowercases and reports clean.
 - [x] B24. CRLF notes: frontmatter fence `---\r` never matches, so every
   field reads empty.

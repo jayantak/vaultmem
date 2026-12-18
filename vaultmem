@@ -1640,7 +1640,7 @@ _bloat_count() { # $1 = vault root
 	while IFS= read -r f; do
 		[ -n "$f" ] || continue
 		case "$f" in "$root"/_archive/*) continue ;; esac
-		st=$(_fm_field "$f" status)
+		st=$(_fm_status "$f")
 		case "$st" in active | parked) ;; *) continue ;; esac
 		lines=$(wc -l <"$f" 2>/dev/null) || continue
 		lines="${lines// /}"
@@ -2041,7 +2041,7 @@ cmd_groom() {
 			case "$f" in "$arc"/*) continue ;; esac
 			name=$(basename "$(dirname "$f")")
 			[ "$name" = "Sessions" ] && continue
-			st=$(_fm_field "$f" status)
+			st=$(_fm_status "$f")
 			# checkpoint-due: active/parked sessions past BLOAT_LINES — a wc -l per
 			# session is cheap, no full-text scan.
 			case "$st" in
@@ -2131,7 +2131,7 @@ cmd_groom() {
 		for pf in "$root"/*.md; do
 			[ -e "$pf" ] || continue
 			[ "$(_fm_field "$pf" type)" = project ] || continue
-			st=$(_fm_field "$pf" status)
+			st=$(_fm_status "$pf")
 			[ "$st" = "done" ] || continue
 			name=$(basename "${pf%.md}")
 			match=$(_strip_status_glyph "$name")
@@ -3021,6 +3021,11 @@ _fm_field() {
   ' "$1"
 }
 
+# The `status:` field, lowercased. SCHEMA's vocabulary is lowercase; reading it
+# case-insensitively everywhere (as doctor's lints already do) keeps a
+# hand-typed `status: Done` from silently vanishing from sessions/next/groom.
+_fm_status() { _fm_field "$1" status | tr '[:upper:]' '[:lower:]'; }
+
 # Parse a "YYYY-MM-DD[ HH:MM]" frontmatter date to epoch seconds (or nothing).
 _to_epoch() { # $1 = date string
 	local v="$1" e=""
@@ -3049,7 +3054,7 @@ _session_rows() { # $1 = vault root
 		name=$(basename "$(dirname "$f")")
 		[ "$name" = "Sessions" ] && continue
 		proj=$(_fm_field "$f" project)
-		st=$(_fm_field "$f" status)
+		st=$(_fm_status "$f")
 		upd=$(_fm_field "$f" updated)
 		ts=$(_to_epoch "$upd")
 		if [ -z "$ts" ]; then
@@ -3102,7 +3107,7 @@ cmd_projects() {
 			[ "$(_fm_field "$pf" type)" = project ] || continue
 			any=1
 			name=$(basename "${pf%.md}")
-			st=$(_fm_field "$pf" status)
+			st=$(_fm_status "$pf")
 			local match
 			match=$(_strip_status_glyph "$name")
 			total=0
@@ -3181,7 +3186,7 @@ _task_rows() { # $1 = vault root
 		slug=$(basename "${f%.md}")
 		[ "$slug" = "_index" ] && continue
 		proj=$(_fm_field "$f" project)
-		st=$(_fm_field "$f" status)
+		st=$(_fm_status "$f")
 		blocked=$(_fm_field "$f" blocked_by)
 		upd=$(_fm_field "$f" updated)
 		ts=$(_to_epoch "$upd")
@@ -3431,7 +3436,7 @@ cmd_task() {
 		return $?
 	fi
 	local st proj linear repos blocked upd
-	st=$(_fm_field "$f" status)
+	st=$(_fm_status "$f")
 	proj=$(_fm_field "$f" project)
 	linear=$(_fm_field "$f" linear)
 	repos=$(_fm_field "$f" repos)
@@ -3808,7 +3813,7 @@ cmd_worktrees() {
 				case "$f" in "$r/Sessions/_archive"/*) continue ;; esac
 				name=$(basename "$(dirname "$f")")
 				[ "$name" = Sessions ] && continue
-				[ "$(_fm_field "$f" status)" = active ] || continue
+				[ "$(_fm_status "$f")" = active ] || continue
 				threads+=("$name")
 				files+=("$f")
 			done < <(find "$r/Sessions" -maxdepth 2 -name "_index.md" -type f 2>/dev/null | sort)
