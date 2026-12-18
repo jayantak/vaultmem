@@ -421,8 +421,12 @@ _sess_root() { # $1 = vault root
 
 # Append one vault row to $_REG. Fixed columns (TAB-separated):
 #   id  path  label  sessions  home  mocs  match_owners  match_paths
+# A trailing `/` on the path is dropped: every reader joins "$path/<rel>", and
+# "vault//Note.md" never compares equal to the "vault/Note.md" rg lists.
 _reg_add() {
-	_REG="${_REG}${1}"$'\t'"${2}"$'\t'"${3}"$'\t'"${4}"$'\t'"${5}"$'\t'"${6}"$'\t'"${7}"$'\t'"${8}"$'\n'
+	local p="$2"
+	while [ "${#p}" -gt 1 ] && [ "${p%/}" != "$p" ]; do p="${p%/}"; done
+	_REG="${_REG}${1}"$'\t'"${p}"$'\t'"${3}"$'\t'"${4}"$'\t'"${5}"$'\t'"${6}"$'\t'"${7}"$'\t'"${8}"$'\n'
 }
 
 # Path of the vault with id $1 on stdout; returns non-zero if the id is unknown
@@ -4330,7 +4334,7 @@ _frontier_scan() { # prints "note\tout\tin\tepoch" rows (tab-sep) over $(_link_r
 	local tmp_tally
 	tmp_tally=$(mktemp) || return 0
 	LC_ALL=C sort "$tmp_in" | LC_ALL=C uniq -c |
-		awk '{c=$1; $1=""; sub(/^ +/,""); printf "%s\t%s\n", $0, c}' >"$tmp_tally"
+		awk '{ c=$0; sub(/^ */,"",c); sub(/ .*/,"",c); p=$0; sub(/^ *[0-9]+ /,"",p); printf "%s\t%s\n", p, c }' >"$tmp_tally"
 
 	local upd ts
 	while IFS=$'\t' read -r f outc; do

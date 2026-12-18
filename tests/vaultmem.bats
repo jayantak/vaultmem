@@ -1093,6 +1093,23 @@ seed_phrase_notes() {
   [ "$widget_line" -lt "$ada_line" ]
 }
 
+@test "frontier counts inbound links when the vault path has a trailing slash" {
+  seed_graph
+  sed -i.bak "s#^path = \"$OBS_FLO\"#path = \"$OBS_FLO/\"#" "$VAULTMEM_CONFIG"
+  grep -q "path = \"$OBS_FLO/\"" "$VAULTMEM_CONFIG"
+  run "$OM" -v flo frontier
+  [ "$status" -eq 0 ]
+  echo "$output" | grep "People/Ada.md" | grep -q 'in=1'
+}
+
+@test "frontier keeps double spaces in note names" {
+  printf -- '# A\n[[Two  Spaces]]\n' >"$OBS_FLO/A.md"
+  printf -- '# B\n' >"$OBS_FLO/Two  Spaces.md"
+  run "$OM" -v flo frontier
+  [ "$status" -eq 0 ]
+  echo "$output" | grep "Two  Spaces.md" | grep -q 'in=1'
+}
+
 @test "frontier excludes Home.md, MOCs/, Templates/, and _archive/" {
   seed_graph
   mkdir -p "$OBS_FLO/Templates" "$OBS_FLO/Sessions/_archive/old"
