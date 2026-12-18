@@ -1157,7 +1157,7 @@ _deep_scan() { # $1 = vault root, $2 = 1 if this is the primary (agent-index) va
 			[ "$hf" = "$f" ] && continue # ignore self-references, like cmd_backlinks
 			found=1
 			break
-		done < <(rg -lN -e "$pat" --glob '*.md' --glob '!Templates/**' "$root" 2>/dev/null)
+		done < <(rg -lN -e "$pat" --glob '*.md' "$root" 2>/dev/null | _drop_templates "$root")
 		if [ "$found" -eq 0 ]; then
 			printf 'ORPHAN\t%s\tzero inbound [[wikilinks]] from anywhere else in the vault\n' "${f#"$root"/}"
 		fi
@@ -1187,7 +1187,7 @@ _doctor_growth() {
 		n=$(find "$path" -type f -name '*.md' \
 			-not -path '*/Templates/*' -not -path '*/_archive/*' 2>/dev/null | grep -c '')
 		TIMEFORMAT='%R'
-		secs=$({ time rg -ilN -e 'the' --glob '*.md' --glob '!Templates/**' "$path" >/dev/null 2>&1; } 2>&1)
+		secs=$({ time rg -ilN -e 'the' --glob '*.md' "$path" >/dev/null 2>&1; } 2>&1)
 		TIMEFORMAT="$oldtf"
 		printf '  %s: %s notes · search %ss\n' "$id" "$n" "$secs"
 	done <<<"$_REG"
@@ -2279,7 +2279,7 @@ _search_files() {
 	while IFS= read -r term; do
 		[ -n "$term" ] || continue
 		if [ "$first" = 1 ]; then
-			acc=$(rg -ilN -e "$term" --glob '*.md' --glob '!Templates/**' "${roots[@]}" 2>/dev/null)
+			acc=$(rg -ilN -e "$term" --glob '*.md' "${roots[@]}" 2>/dev/null | _drop_templates "${roots[@]}")
 			first=0
 		else
 			[ -n "$acc" ] || break # already empty: no later term can re-add a file
@@ -2747,6 +2747,23 @@ _search_json_ranked() {
 # The link subcommands honor -v <id>; default is all vaults. Resolution mirrors
 # Obsidian: a [[Target]] matches a note's relative path, its basename
 # (case-insensitive), or a frontmatter alias. No fuzzy match — same as the app.
+
+# Drop paths under a vault root's Templates/ folder. Reads paths on stdin,
+# takes the roots as args. Do not use `rg --glob '!Templates/**'` for this: rg
+# anchors a glob to the cwd, not to the path argument, so that glob excludes
+# nothing unless the caller happens to be standing in the vault root. A plain
+# prefix compare (awk index, no regex) is exact for any root path.
+_drop_templates() { # $@ = vault roots; stdin = paths
+	local r pre=""
+	for r in "$@"; do
+		while [ "${r%/}" != "$r" ]; do r="${r%/}"; done
+		pre="$pre$r/Templates/"$'\n'
+	done
+	_DT_PRE="$pre" awk '
+		BEGIN { n = split(ENVIRON["_DT_PRE"], P, "\n") }
+		{ for (i = 1; i <= n; i++) if (P[i] != "" && index($0, P[i]) == 1) next; print }
+	'
+}
 
 _link_roots() {
 	case "$SEL" in
@@ -3468,7 +3485,7 @@ cmd_backlinks() {
 		[ "$f" = "$note" ] && continue # ignore self-references
 		any=1
 		printf '  %s\n' "${f##*/Obsidian/}"
-	done < <(rg -ilN -e "$pat" --glob '*.md' --glob '!Templates/**' "${roots[@]}" 2>/dev/null | head -n "$LIMIT")
+	done < <(rg -ilN -e "$pat" --glob '*.md' "${roots[@]}" 2>/dev/null | _drop_templates "${roots[@]}" | head -n "$LIMIT")
 	[ "$any" -eq 0 ] && printf '  (no backlinks — orphan, or linked only by alias/plain text)\n'
 	return 0
 }
@@ -3506,7 +3523,7 @@ cmd_dangling() {
 		local -a roots=()
 		local r
 		while IFS= read -r r; do roots+=("$r"); done < <(_link_roots)
-		while IFS= read -r f; do files+=("$f"); done < <(rg -lN '\[\[[^]]+\]\]' --glob '*.md' --glob '!Templates/**' "${roots[@]}" 2>/dev/null)
+		while IFS= read -r f; do files+=("$f"); done < <(rg -lN '\[\[[^]]+\]\]' --glob '*.md' "${roots[@]}" 2>/dev/null | _drop_templates "${roots[@]}")
 	fi
 	if [ "$by_target" -eq 1 ]; then
 		printf '%s▸ Dangling wikilinks — by target%s\n' "$B" "$R"

@@ -4936,3 +4936,24 @@ config_with_defaults() { # $@ = extra `key = value` lines for [defaults]
     [[ "$listed" == *"|$v|"* ]] || { echo "missing: $v"; false; }
   done
 }
+
+# --- Templates/ is excluded no matter where the caller stands -------------------
+
+@test "search, backlinks, dangling, and doctor --deep skip Templates/ from any cwd" {
+  # Regression: these used `rg --glob '!Templates/**'`, which rg anchors to the
+  # cwd, so the exclusion only worked when run from inside the vault root.
+  mkdir -p "$OBS_JAY/Templates" "$OBS_JAY/Notes"
+  printf -- '---\nupdated: 2026-01-01 00:00\n---\n# T\nzorblax [[Target]] [[No Such Note]]\n' >"$OBS_JAY/Templates/T.md"
+  printf -- '---\nupdated: 2026-01-01 00:00\n---\n# Target\nplain\n' >"$OBS_JAY/Notes/Target.md"
+  cd "$BATS_TEST_TMPDIR"
+  run "$OM" -v jay zorblax
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Templates/T.md"* ]]
+  run "$OM" -v jay backlinks Target
+  [[ "$output" != *"Templates/T.md"* ]]
+  run "$OM" -v jay dangling
+  [[ "$output" != *"No Such Note"* ]]
+  printf -- '---\nschema: 1\n---\n# Home\n<!-- AGENT-INDEX:START -->\n<!-- AGENT-INDEX:END -->\n' >"$OBS_JAY/Home.md"
+  run "$OM" -v jay doctor --deep
+  [[ "$output" != *"Templates/T.md"* ]]
+}
