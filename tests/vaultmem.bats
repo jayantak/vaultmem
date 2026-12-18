@@ -463,6 +463,36 @@ EOF
   [[ "$output" == *"[[Architecture/Ghost]]"* ]]
 }
 
+@test "a vault's sessions key moves every lifecycle surface off Sessions/" {
+  cat >>"$VAULTMEM_CONFIG" <<'EOF'
+sessions = "Threads"
+EOF
+  mkdir -p "$OBS_JAY/Projects" "$OBS_JAY/Threads/keep-me" "$OBS_JAY/Threads/wrap-up" "$OBS_JAY/Sessions/decoy"
+  cat >"$OBS_JAY/Projects/proj.md" <<'EOF'
+---
+type: project
+status: active
+---
+# proj
+## Sessions
+- [[keep-me]] — ongoing (status: active)
+- [[wrap-up]] — shipped (status: done)
+EOF
+  printf -- '---\nproject: proj\nstatus: active\naliases: [keep-me]\n---\n# keep-me\n## Bookmark\nLast: a\nNext: b\n' >"$OBS_JAY/Threads/keep-me/_index.md"
+  printf -- '---\nproject: proj\nstatus: done\n---\n# wrap-up\n' >"$OBS_JAY/Threads/wrap-up/_index.md"
+  printf -- '---\nstatus: active\n---\n# decoy\n' >"$OBS_JAY/Sessions/decoy/_index.md"
+  run "$OM" sessions
+  [[ "$output" == *"keep-me"* ]]
+  [[ "$output" != *"decoy"* ]]
+  run "$OM" -v jay bookmark keep-me
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Last: a"* ]]
+  run "$OM" -v jay groom
+  [ "$status" -eq 0 ]
+  [ -f "$OBS_JAY/Threads/_archive/wrap-up/_index.md" ]
+  [ ! -e "$OBS_JAY/Threads/wrap-up" ]
+}
+
 # --- session resume: bookmark ------------------------------------------------
 
 seed_bookmark_session() {

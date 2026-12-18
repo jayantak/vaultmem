@@ -67,7 +67,7 @@ regression test). Rough priority order.
 - [x] B7. `status`/`sessions`/`nudge` exit 1 when `rg` is missing (the rg
   check runs before dispatch). `sessions` with no config / unmounted vault
   prints the picker instead of nothing.
-- [ ] B8. The `sessions = "…"` config key is parsed but every lifecycle
+- [x] B8. The `sessions = "…"` config key is parsed but every lifecycle
   command hard-codes `Sessions/`.
 
 ### Graph and search

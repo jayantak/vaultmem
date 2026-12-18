@@ -394,6 +394,31 @@ _lint_config() { # $1 = config path
   ' "$1"
 }
 
+# The session-tier folder of vault root $1: its `sessions` key (default
+# "Sessions"), relative to the vault path. A root that is not a registered path
+# (a fixture, a stray trailing slash) gets the default.
+_sess_root() { # $1 = vault root
+	local id p sd
+	while IFS=$'\037' read -r id p sd; do
+		[ -n "$id" ] || continue
+		if [ "$p" = "$1" ]; then
+			printf '%s/%s' "$1" "${sd:-Sessions}"
+			return 0
+		fi
+	done < <(printf '%s' "$_REG" | awk -F'\t' '{ print $1 "\037" $2 "\037" $4 }')
+	# $1 may be the symlink-resolved form of a registered path (verify does that).
+	local rp
+	while IFS=$'\037' read -r id p sd; do
+		[ -n "$id" ] || continue
+		rp=$(cd "$p" 2>/dev/null && pwd -P) || continue
+		if [ "$rp" = "$1" ]; then
+			printf '%s/%s' "$1" "${sd:-Sessions}"
+			return 0
+		fi
+	done < <(printf '%s' "$_REG" | awk -F'\t' '{ print $1 "\037" $2 "\037" $4 }')
+	printf '%s/Sessions' "$1"
+}
+
 # Append one vault row to $_REG. Fixed columns (TAB-separated):
 #   id  path  label  sessions  home  mocs  match_owners  match_paths
 _reg_add() {
@@ -1012,10 +1037,10 @@ _schema_scan_project_note() {
 			[ -n "$sthread" ] || continue
 			stok=$(printf '%s' "$stok" | tr '[:upper:]' '[:lower:]')
 			[ "$stok" = archived ] && continue
-			sfile="$root/Sessions/$sthread/_index.md"
+			sfile="$(_sess_root "$root")/$sthread/_index.md"
 			if [ ! -f "$sfile" ]; then
 				local sdir sg
-				sdir="$root/Sessions"
+				sdir=$(_sess_root "$root")
 				sg=$(_glyph_path "$sdir" "$sthread" /_index.md) || true
 				[ -n "$sg" ] && sfile="$sg"
 			fi
@@ -1069,17 +1094,18 @@ _schema_scan_task_note() {
 }
 
 _schema_scan() { # $1=vault root; prints "CLASS\tnote\tdetail" lines
-	local root="$1" f dir name
+	local root="$1" f dir name sroot
+	sroot=$(_sess_root "$root")
 
 	# Sessions -----------------------------------------------------------------
 	while IFS= read -r f; do
 		[ -n "$f" ] || continue
 		dir=$(dirname "$f")
-		case "$dir" in "$root/Sessions/_archive"/*) continue ;; esac
+		case "$dir" in "$sroot/_archive"/*) continue ;; esac
+		[ "$dir" = "$sroot" ] && continue
 		name=$(basename "$dir")
-		[ "$name" = "Sessions" ] && continue
-		_schema_scan_session_note "$f" "Sessions/$name" "$name"
-	done < <(find "$root/Sessions" -maxdepth 2 -name "_index.md" -type f 2>/dev/null)
+		_schema_scan_session_note "$f" "${sroot#"$root"/}/$name" "$name"
+	done < <(find "$sroot" -maxdepth 2 -name "_index.md" -type f 2>/dev/null)
 
 	# Projects -------------------------------------------------------------------
 	# type=moc notes (MOCs living alongside Projects, if any) and anything not a
@@ -1124,7 +1150,8 @@ _schema_scan() { # $1=vault root; prints "CLASS\tnote\tdetail" lines
 _deep_scan() { # $1 = vault root, $2 = 1 if this is the primary (agent-index) vault
 	local root="$1" is_primary="$2"
 	local home="$root/Home.md" mocs_dir="$root/MOCs"
-	local sessions_dir="$root/Sessions" projects_dir="$root/Projects" tasks_dir="$root/Tasks"
+	local sessions_dir projects_dir="$root/Projects" tasks_dir="$root/Tasks"
+	sessions_dir=$(_sess_root "$root")
 	local -a candidates=()
 	local f
 	while IFS= read -r f; do
@@ -1653,7 +1680,8 @@ cmd_sessions() {
 # Count active/parked sessions whose _index.md exceeds BLOAT_LINES. A wc -l per
 # session is cheap (no full-text scan), so this stays fail-quiet/hook-safe.
 _bloat_count() { # $1 = vault root
-	local root="$1/Sessions" f st lines n=0
+	local root f st lines n=0
+	root=$(_sess_root "$1")
 	[ -d "$root" ] || {
 		printf 0
 		return 0
@@ -2054,14 +2082,15 @@ cmd_groom() {
 	# current shape and a judgment never influences a move.
 	local triage_rows=""
 	_groom_vault() { # $1 = vault root, $2 = label, $3 = vault id
-		local root="$1/Sessions" label="$2" vid="${3:-}" arc f name st proj upd ts age lines
+		local root label="$2" vid="${3:-}" arc f name st proj upd ts age lines
+		root=$(_sess_root "$1")
 		[ -d "$root" ] || return 0
 		arc="$root/_archive"
 		while IFS= read -r f; do
 			[ -n "$f" ] || continue
 			case "$f" in "$arc"/*) continue ;; esac
+			[ "$(dirname "$f")" = "$root" ] && continue
 			name=$(basename "$(dirname "$f")")
-			[ "$name" = "Sessions" ] && continue
 			st=$(_fm_status "$f")
 			# checkpoint-due: active/parked sessions past BLOAT_LINES — a wc -l per
 			# session is cheap, no full-text scan.
@@ -3147,13 +3176,14 @@ _to_epoch() { # $1 = date string
 # when `updated:` is missing/unparseable. Sessions under Sessions/_archive/ are
 # excluded (archived = retired out of every session-listing surface).
 _session_rows() { # $1 = vault root
-	local root="$1/Sessions" f name proj st ts upd
+	local root f name proj st ts upd
+	root=$(_sess_root "$1")
 	[ -d "$root" ] || return 0
 	while IFS= read -r f; do
 		[ -n "$f" ] || continue
 		case "$f" in "$root"/_archive/*) continue ;; esac
+		[ "$(dirname "$f")" = "$root" ] && continue
 		name=$(basename "$(dirname "$f")")
-		[ "$name" = "Sessions" ] && continue
 		proj=$(_fm_field "$f" project)
 		st=$(_fm_status "$f")
 		upd=$(_fm_field "$f" updated)
@@ -3444,7 +3474,8 @@ _promote_task_apply() { # $1 = task file, $2 = slug
 	repos=$(_fm_field "$f" repos)
 	blocked=$(_fm_field "$f" blocked_by)
 	local root="${f%/Tasks/*}"
-	local sess_dir="$root/Sessions/$slug"
+	local sess_dir
+	sess_dir="$(_sess_root "$root")/$slug"
 
 	# --- preflight: refuse before writing anything -----------------------------
 	local st
@@ -3454,7 +3485,7 @@ _promote_task_apply() { # $1 = task file, $2 = slug
 	*) die "task $slug has status: $st — only a backlog or next task can be promoted (an active task already has a session)" ;;
 	esac
 	[ -n "$blocked" ] && die "task $slug is blocked by $blocked — resolve that first, or drop blocked_by, before promoting"
-	[ -e "$sess_dir" ] && die "Sessions/$slug/ already exists — refusing to promote over it (pick a different slug, or this task was already promoted)"
+	[ -e "$sess_dir" ] && die "${sess_dir#"$root"/}/ already exists — refusing to promote over it (pick a different slug, or this task was already promoted)"
 	[ -n "$proj" ] || die "task $slug has no project: field — --apply needs a Project note to append the session index row to"
 	local pf
 	# Only this vault's Projects/: _resolve_path would also accept a session
@@ -3788,15 +3819,18 @@ _resolve_session_path() {
 	[ -n "$thread" ] || return 1
 	local -a roots=()
 	while IFS= read -r r; do roots+=("$r"); done < <(_link_roots)
-	for p in "${roots[@]/%//Sessions/$thread/_index.md}"; do
-		[ -f "$p" ] && {
-			printf '%s\n' "$p"
+	local sr
+	for r in "${roots[@]}"; do
+		sr=$(_sess_root "$r")
+		[ -f "$sr/$thread/_index.md" ] && {
+			printf '%s\n' "$sr/$thread/_index.md"
 			return 0
 		}
 	done
-	for p in "${roots[@]/%//Sessions/_archive/$thread/_index.md}"; do
-		[ -f "$p" ] && {
-			printf '%s\n' "$p"
+	for r in "${roots[@]}"; do
+		sr=$(_sess_root "$r")
+		[ -f "$sr/_archive/$thread/_index.md" ] && {
+			printf '%s\n' "$sr/_archive/$thread/_index.md"
 			return 0
 		}
 	done
@@ -3926,22 +3960,23 @@ cmd_worktrees() {
 
 	local -a threads=() files=()
 	if [ -n "$thread" ]; then
-		f=$(_resolve_session_path "$thread") || die "no such session: $thread (looked in Sessions/ and Sessions/_archive/)"
+		f=$(_resolve_session_path "$thread") || die "no such session: $thread (looked in each vault's sessions folder and its _archive/)"
 		threads+=("$thread")
 		files+=("$f")
 	else
-		local r name
+		local r name sr
 		while IFS= read -r r; do
-			[ -d "$r/Sessions" ] || continue
+			sr=$(_sess_root "$r")
+			[ -d "$sr" ] || continue
 			while IFS= read -r f; do
 				[ -n "$f" ] || continue
-				case "$f" in "$r/Sessions/_archive"/*) continue ;; esac
+				case "$f" in "$sr/_archive"/*) continue ;; esac
+				[ "$(dirname "$f")" = "$sr" ] && continue
 				name=$(basename "$(dirname "$f")")
-				[ "$name" = Sessions ] && continue
 				[ "$(_fm_status "$f")" = active ] || continue
 				threads+=("$name")
 				files+=("$f")
-			done < <(find "$r/Sessions" -maxdepth 2 -name "_index.md" -type f 2>/dev/null | sort)
+			done < <(find "$sr" -maxdepth 2 -name "_index.md" -type f 2>/dev/null | sort)
 		done < <(_link_roots)
 	fi
 
@@ -3995,7 +4030,7 @@ cmd_worktrees() {
 cmd_bookmark() {
 	local thread="$1" f
 	[ -n "$thread" ] || die "usage: vaultmem bookmark <thread>"
-	f=$(_resolve_session_path "$thread") || die "no such session: $thread (looked in Sessions/ and Sessions/_archive/)"
+	f=$(_resolve_session_path "$thread") || die "no such session: $thread (looked in each vault's sessions folder and its _archive/)"
 	printf '%s▸ Bookmark: %s%s\n' "$B" "$thread" "$R"
 	awk '
     /^## (Bookmark|Pinned)[[:space:]]*$/{show=1; print; next}
@@ -4064,12 +4099,15 @@ cmd_verify() {
 	rel="${abs#"$root"/}"
 	dir=$(dirname "$abs")
 
+	local sr srel
+	sr=$(_sess_root "$root")
+	srel="${sr#"$root"/}"
 	case "$rel" in
-	Sessions/*/_index.md)
-		case "$dir" in "$root/Sessions/_archive"/*) exit 0 ;; esac
+	"$srel"/*/_index.md)
+		case "$dir" in "$sr/_archive"/*) exit 0 ;; esac
+		[ "$dir" = "$sr" ] && exit 0
 		name=$(basename "$dir")
-		[ "$name" = "Sessions" ] && exit 0
-		issues=$(_schema_scan_session_note "$abs" "Sessions/$name" "$name")
+		issues=$(_schema_scan_session_note "$abs" "$srel/$name" "$name")
 		;;
 	Projects/*.md)
 		if [ "$(_fm_field "$abs" type)" != moc ]; then
@@ -4329,7 +4367,7 @@ _init_vault() { # $1 = vault id (optional; defaults to DEF_VAULT / first vault)
 	[ -n "$id" ] || die "no vault id — configure one first (vaultmem init --config)"
 	root=$(_vault_path "$id") || die "unknown vault id: $id (see 'vaultmem vaults')"
 	[ -n "$root" ] || die "vault '$id' has no path configured"
-	mkdir -p "$root/MOCs" "$root/Projects" "$root/Sessions" "$root/Tasks" "$root/Templates" ||
+	mkdir -p "$root/MOCs" "$root/Projects" "$(_sess_root "$root")" "$root/Tasks" "$root/Templates" ||
 		die "could not scaffold under $root"
 	local home="$root/Home.md"
 	if [ ! -e "$home" ]; then
