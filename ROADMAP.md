@@ -85,7 +85,7 @@ regression test). Rough priority order.
 - [x] B14. `frontier`: a trailing `/` on a vault path zeroes inbound counts;
   double spaces in file names are squeezed.
 - [x] B15. `cat --section` stops at a `#` line inside a fenced code block.
-- [ ] B16. `index` row cap cuts UTF-8 mid-character under mawk.
+- [x] B16. `index` row cap cuts UTF-8 mid-character under mawk.
 - [x] B17. `-n abc` is not validated; an invalid regex silently returns no
   matches; `vaultmem -- index` still runs the subcommand.
 

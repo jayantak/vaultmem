@@ -779,7 +779,23 @@ _index_rows() { # emit raw "### Section" headers + "| [[..]] |" rows, index-scop
 	awk '/AGENT-INDEX:START/{f=1;next} /AGENT-INDEX:END/{f=0} f' "$PRIMARY_HOME"
 }
 _cap_row() { # truncate a long index row to ROW_CAP chars with an ellipsis
-	awk -v cap="$ROW_CAP" '{ if (length($0) > cap) print substr($0,1,cap-1) "…"; else print }'
+	_cap_chars "$ROW_CAP"
+}
+# Cap each stdin line at $1 characters (not bytes), ending a cut line with "…".
+# Runs under LC_ALL=C and counts UTF-8 lead bytes itself, so mawk (bytes),
+# gawk (chars in a UTF-8 locale) and BSD awk all cut at the same place, and
+# never in the middle of a multibyte character.
+_cap_chars() {
+	LC_ALL=C awk -v cap="$1" '{
+      n = 0; cut = 0; len = length($0)
+      for (i = 1; i <= len; i++) {
+        if (substr($0, i, 1) ~ /[\200-\277]/) continue
+        n++
+        if (n == cap) cut = i
+        if (n > cap) break
+      }
+      if (n > cap) print substr($0, 1, cut - 1) "…"; else print
+    }'
 }
 cmd_index() {
 	[ -f "$PRIMARY_HOME" ] || die "primary vault Home not found at $PRIMARY_HOME"
@@ -1339,7 +1355,7 @@ _doctor_drift_batch() { # $1 = vault id, $2 = rows
 		p=$(printf '%s' "$out" | _jev_answer "r${i}.probability") || continue
 		[ -n "$p" ] || continue
 		if _jev_ge "$DOCTOR_DRIFT_AT" "$p"; then
-			ex=$(printf '%s\n' "$s" | awk -v cap=80 '{ if (length($0) > cap) print substr($0,1,cap-1) "…"; else print }')
+			ex=$(printf '%s\n' "$s" | _cap_chars 80)
 			printf 'DRIFT\t%s\t%s\t%s\n' "$t" "$p" "$ex"
 		fi
 	done <<<"$2"

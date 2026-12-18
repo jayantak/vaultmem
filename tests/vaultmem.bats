@@ -5124,6 +5124,18 @@ EOF
   [[ "$output" == *"debug-note"* ]]
 }
 
+@test "index caps a long multibyte row at 140 characters without splitting one" {
+  index_fixture
+  long=$(printf 'é%.0s' $(seq 1 200))
+  awk -v row="| [[Architecture/wide-notes]] | $long |" \
+    '/^### Debug/{print row; print ""} {print}' "$OBS_FLO/Home.md" >"$BATS_TEST_TMPDIR/h" &&
+    mv "$BATS_TEST_TMPDIR/h" "$OBS_FLO/Home.md"
+  run "$OM" index all
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep 'wide-note' >"$BATS_TEST_TMPDIR/row"
+  python3 -c 'import sys; s=open(sys.argv[1],"rb").read().decode("utf-8").rstrip("\n").strip(); assert s.endswith("…") and len(s) == 140, (len(s), s)' "$BATS_TEST_TMPDIR/row"
+}
+
 @test "index dies cleanly when the primary vault has no Home.md" {
   rm -f "$OBS_FLO/Home.md"
   run "$OM" index
