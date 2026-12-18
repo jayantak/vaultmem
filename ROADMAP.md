@@ -17,6 +17,13 @@ current: tick items as they land, add what you find. Newest status first.
   current tiers alive through a deprecation release.
 - Open PR #34 (skills: route synthesis to a general-purpose reader) is Jay's;
   left alone.
+- The bug backlog below (B1–B28) is cleared, each fix with a bats regression
+  test. GitHub Actions did not run on these pushes (account billing hold), so
+  the macOS `test` and `bash32` jobs have not seen them yet: re-run CI once
+  Actions works and fix anything bash 3.2 trips on.
+- Commits are authored as Jay, with no Claude author or co-author trailer
+  (Jay's rule). Some earlier Dec 2026 commits still carry Claude as author;
+  rewriting them needs a force-push, which waits on Jay.
 
 ## How to check before a push
 
