@@ -298,6 +298,8 @@ _lint_config() { # $1 = config path
       ok_vault["home"]=1; ok_vault["mocs"]=1
       ok_vault["match_owners"]=1; ok_vault["match_paths"]=1
       ok_vault["jev"]=1; ok_vault["judge"]=1; ok_vault["description"]=1
+      int_defaults["limit"]=1; int_defaults["cold_days"]=1; int_defaults["bloat_lines"]=1
+      int_defaults["task_stale_days"]=1; int_defaults["stale_active_days"]=1
     }
     /^[[:space:]]*#/ { next }
     /^[[:space:]]*$/ { next }
@@ -305,10 +307,18 @@ _lint_config() { # $1 = config path
       printf "%d: array-of-tables [[...]] not supported\n", NR; bad=1; next
     }
     /^[[:space:]]*\[/ {
-      s=$0; sub(/^[[:space:]]*\[/, "", s); sub(/\].*$/, "", s); gsub(/[[:space:]]/, "", s)
+      s=$0; sub(/^[[:space:]]*\[/, "", s)
+      if (index(s, "]") == 0) { printf "%d: unterminated section header\n", NR; bad=1; kind="?"; next }
+      after=substr(s, index(s, "]") + 1); sub(/\].*$/, "", s); gsub(/[[:space:]]/, "", s)
+      after=trim(after)
+      if (after != "" && substr(after, 1, 1) != "#") { printf "%d: text after section header [%s]\n", NR, s; bad=1 }
       section=s
       if (section == "defaults") { kind="defaults"; next }
-      if (section ~ /^vault\.[A-Za-z0-9_-]+$/) { kind="vault"; next }
+      if (section ~ /^vault\.[A-Za-z0-9_-]+$/) {
+        kind="vault"; vid=substr(section, 7)
+        if (!(vid in vline)) { vline[vid]=NR; vorder[++nv]=vid }
+        next
+      }
       if (section ~ /^ext\.[A-Za-z0-9_-]+$/) { kind="ext"; next }
       printf "%d: unknown or nested section [%s]\n", NR, section; bad=1; kind="?"; next
     }
@@ -316,6 +326,11 @@ _lint_config() { # $1 = config path
       eq=index($0, "=")
       if (eq == 0) { printf "%d: not a key = value line\n", NR; bad=1; next }
       key=trim(substr($0, 1, eq-1)); val=trim(substr($0, eq+1))
+      if (kind == "") { printf "%d: key \"%s\" is outside any [section]\n", NR, key; bad=1; next }
+      if ((section SUBSEP key) in seen) {
+        printf "%d: duplicate key \"%s\" in [%s] (first at line %d)\n", NR, key, section, seen[section, key]; bad=1; next
+      }
+      seen[section, key]=NR
       if (kind == "defaults" && !(key in ok_defaults)) { printf "%d: unknown key \"%s\" in [defaults]\n", NR, key; bad=1; next }
       if (kind == "vault" && !(key in ok_vault)) { printf "%d: unknown key \"%s\" in [%s]\n", NR, key, section; bad=1; next }
       if (kind == "?") { next }
@@ -330,8 +345,21 @@ _lint_config() { # $1 = config path
       if (kind == "vault" && key == "description" && substr(val,1,1) != "\"") {
         printf "%d: \"description\" in [%s] must be a quoted string\n", NR, section; bad=1; next
       }
+      # integer keys take a bare integer only (a quoted or boolean value would
+      # reach `[ -gt ]` and `head -n` as text)
+      if (kind == "defaults" && (key in int_defaults)) {
+        if (bare !~ /^[0-9]+$/) { printf "%d: \"%s\" in [defaults] must be a bare integer\n", NR, key; bad=1 }
+        next
+      }
       if (substr(val,1,1) == "\"") {
-        if (substr(val, length(val)) != "\"" && val !~ /".*"/) { printf "%d: unterminated string for \"%s\"\n", NR, key; bad=1 }
+        rest=substr(val, 2); q=index(rest, "\"")
+        if (q == 0) { printf "%d: unterminated string for \"%s\"\n", NR, key; bad=1; next }
+        if (q > 1 && substr(rest, q - 1, 1) == "\\") { printf "%d: escapes in strings are not supported (\"%s\")\n", NR, key; bad=1; next }
+        tail=trim(substr(rest, q + 1))
+        if (tail != "" && substr(tail, 1, 1) != "#") { printf "%d: text after the closing quote for \"%s\" (multiline \"\"\"…\"\"\" strings are not supported)\n", NR, key; bad=1; next }
+        str=substr(rest, 1, q - 1)
+        if (kind == "vault" && key == "path" && str != "") vpath[vid]=1
+        if (kind == "defaults" && key == "vault") { defv=str; defv_line=NR }
         next
       }
       if (substr(bare,1,1) == "[" || substr(bare,1,1) == "{") { printf "%d: arrays/inline-tables not supported (\"%s\")\n", NR, key; bad=1; next }
@@ -341,7 +369,13 @@ _lint_config() { # $1 = config path
       if (bare ~ /^[A-Za-z0-9_.,*\/~-]+$/) { printf "%d: unquoted string value for \"%s\" — quote it\n", NR, key; bad=1; next }
       printf "%d: unquoted/invalid value for \"%s\"\n", NR, key; bad=1
     }
-    END { exit bad ? 1 : 0 }
+    END {
+      for (i = 1; i <= nv; i++) if (!(vorder[i] in vpath)) {
+        printf "%d: [vault.%s] has no path (the vault is ignored until it has one)\n", vline[vorder[i]], vorder[i]; bad=1
+      }
+      if (defv != "" && !(defv in vline)) { printf "%d: [defaults] vault \"%s\" is not a [vault.<id>] in this file\n", defv_line, defv; bad=1 }
+      exit bad ? 1 : 0
+    }
   ' "$1"
 }
 
@@ -403,7 +437,11 @@ _load_registry() {
 			mocs="${mocs:-MOCs}"
 			mo=$(_cfg "vault.$id" match_owners)
 			mp=$(_expand_path "$(_cfg "vault.$id" match_paths)")
-			_reg_add "$id" "$path" "$label" "$sess" "$home" "$mocs" "$mo" "$mp"
+			# A vault with no path is not registered: every $_REG reader splits
+			# on TAB, which bash treats as whitespace, so an empty path column
+			# would collapse and the label would be read as the path. `doctor`
+			# reports the missing path.
+			[ -n "$path" ] && _reg_add "$id" "$path" "$label" "$sess" "$home" "$mocs" "$mo" "$mp"
 			vj=false
 			[ "$(_cfg "vault.$id" jev)" = true ] && vj=true
 			[ -z "$(_cfg "vault.$id" jev)" ] && [ "$(_cfg "vault.$id" judge)" = true ] && vj=true
@@ -436,7 +474,8 @@ _load_registry() {
 		OBS_ENV="${OBS_ENV_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/vaultmem/env}"
 		# shellcheck source=/dev/null
 		[ -r "$OBS_ENV" ] && . "$OBS_ENV"
-		_reg_add main "${VAULTMEM_VAULT:-${OBS_FLO:-${OBS_JAY:-}}}" Vault Sessions Home.md MOCs "" ""
+		local envpath="${VAULTMEM_VAULT:-${OBS_FLO:-${OBS_JAY:-}}}"
+		[ -n "$envpath" ] && _reg_add main "$envpath" Vault Sessions Home.md MOCs "" ""
 		DEF_VAULT=main
 	fi
 
@@ -1420,11 +1459,13 @@ cmd_mocs() {
 # --- subcommand: vaults (the registry: id, path, sessions root, MOC, match) ----
 cmd_vaults() {
 	local id path label sess home mocs mo mp route
-	while IFS=$'\t' read -r id path label sess home mocs mo mp; do
+	# \037 (not TAB) as the read separator: an empty match_owners column must
+	# stay empty instead of collapsing and taking match_paths' value.
+	while IFS=$'\037' read -r id path label sess home mocs mo mp; do
 		[ -n "$id" ] || continue
 		if [ -n "$mo$mp" ]; then route="owners=$mo globs=$mp"; else route="default"; fi
 		printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$path" "$sess" "$home" "$route"
-	done <<<"$_REG"
+	done < <(printf '%s' "$_REG" | tr '\t' '\037')
 }
 
 # --- subcommand: path (bare vault root for scripts: V="$(vaultmem path <id>)") ---

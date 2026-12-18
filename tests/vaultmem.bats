@@ -5037,3 +5037,83 @@ CFG
   [ -f "$B/Home.md" ]
   [ ! -e "$A" ]
 }
+
+# --- config lint: the subset docs/config.md promises to reject ----------------
+
+# lint_rejects <expected-substring> <config body…>: doctor must exit non-zero
+# and name the problem.
+lint_rejects() {
+  local want="$1"
+  shift
+  printf '%s\n' "$@" >"$VAULTMEM_CONFIG"
+  run "$OM" doctor
+  [ "$status" -ne 0 ] || { echo "accepted: $*"; return 1; }
+  [[ "$output" == *"$want"* ]] || { echo "missing '$want' in: $output"; return 1; }
+}
+
+@test "doctor hard-errors on text after a closing quote and on multiline strings" {
+  lint_rejects "text after the closing quote" '[vault.jay]' "path = \"$OBS_JAY\"" 'label = "x" junk'
+  lint_rejects "text after the closing quote" '[vault.jay]' "path = \"$OBS_JAY\"" 'label = "x" "y"'
+  lint_rejects "multiline" '[vault.jay]' 'path = """/v"""'
+}
+
+@test "doctor hard-errors on string escapes it cannot parse" {
+  lint_rejects "escapes" '[vault.jay]' "path = \"$OBS_JAY\"" 'label = "a\"b"'
+}
+
+@test "doctor hard-errors on keys outside a section and on broken headers" {
+  lint_rejects "outside any [section]" 'limit = 5' '[vault.jay]' "path = \"$OBS_JAY\""
+  lint_rejects "unterminated section header" '[vault.jay' "path = \"$OBS_JAY\""
+  lint_rejects "text after section header" '[vault.jay] junk' "path = \"$OBS_JAY\""
+}
+
+@test "doctor hard-errors on a duplicate key" {
+  lint_rejects "duplicate key" '[vault.jay]' "path = \"$OBS_JAY\"" "path = \"$OBS_FLO\""
+}
+
+@test "doctor hard-errors on non-integer values for integer keys" {
+  lint_rejects "must be a bare integer" '[defaults]' 'cold_days = "3 weeks"' '[vault.jay]' "path = \"$OBS_JAY\""
+  lint_rejects "must be a bare integer" '[defaults]' 'limit = true' '[vault.jay]' "path = \"$OBS_JAY\""
+  lint_rejects "must be a bare integer" '[defaults]' 'limit = "20"' '[vault.jay]' "path = \"$OBS_JAY\""
+}
+
+@test "doctor hard-errors on a vault with no path and on an unknown default vault" {
+  lint_rejects "has no path" '[vault.jay]' 'label = "L"'
+  lint_rejects "has no path" '[vault.jay]' 'path = ""' 'label = "L"'
+  lint_rejects "is not a [vault.<id>]" '[defaults]' 'vault = "nope"' '[vault.jay]' "path = \"$OBS_JAY\""
+}
+
+@test "doctor still accepts the starter config shape" {
+  printf '%s\n' '[defaults]' 'vault = "jay"   # fallback' 'limit = 20' 'cold_days = 21' \
+    '[vault.jay]' "path = \"$OBS_JAY\"  # root" 'label = "Personal"' 'match_owners = "me,my*"' >"$VAULTMEM_CONFIG"
+  run "$OM" doctor
+  [[ "$output" != *"Config errors"* ]]
+  [ $((status & 1)) -eq 0 ]
+}
+
+# --- registry: empty columns never shift into their neighbours -----------------
+
+@test "a vault with an empty path is not registered (its label is never read as the path)" {
+  printf '[vault.x]\npath = ""\nlabel = "L"\n' >"$VAULTMEM_CONFIG"
+  run "$OM" path x
+  [ "$status" -ne 0 ]
+  [[ "$output" != "L" ]]
+  run "$OM" somequery
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"no vault configured"* ]]
+}
+
+@test "zero-config with no vault env dies with 'no vault configured'" {
+  rm -f "$VAULTMEM_CONFIG"
+  unset OBS_FLO OBS_JAY VAULTMEM_VAULT
+  OBS_ENV_FILE="$BATS_TEST_TMPDIR/none" run "$OM" somequery
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"no vault configured"* ]]
+}
+
+@test "vaults keeps match_paths in its column when match_owners is unset" {
+  printf '[vault.x]\npath = "%s"\nmatch_paths = "/src/**"\n' "$OBS_JAY" >"$VAULTMEM_CONFIG"
+  run "$OM" vaults
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"owners= globs=/src/**"* ]]
+}

@@ -44,7 +44,17 @@ quietly parses wrong is the failure mode to design against.
 - inline tables — `key = { a = 1 }`
 - array-of-tables headers — `[[vault]]`
 - nested tables — `[vault.foo.bar]`, `[ext.jev.sub]`; a bare `[ext]` too
-- multiline strings — `"""…"""`
+- multiline strings — `"""…"""`, and any text after a closing quote
+  (`label = "a" junk`)
+- escapes inside strings — `"a\"b"` (the parser has no escape handling)
+- a `key = value` line before any `[section]` header
+- a header with no closing `]`, or with text after it (`[vault.a] junk`)
+- the same key twice in one section
+- a non-integer value for an integer key (`limit`, `cold_days`, `bloat_lines`,
+  `stale_active_days`, `task_stale_days`): `limit = "20"` and `cold_days = true`
+  both error
+- a `[vault.<id>]` with no `path`, or `path = ""` (such a vault is ignored)
+- a `[defaults] vault` that names no `[vault.<id>]` in the file
 - unknown keys in `[defaults]` or `[vault.<id>]`
 - unquoted string values
 - a `[vault.<id>]` `jev` that is not a bare `true` / `false` (`jev = "true"`

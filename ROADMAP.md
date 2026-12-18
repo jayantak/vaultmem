@@ -50,13 +50,13 @@ regression test). Rough priority order.
   vault. An unknown `-v` id silently falls back to all vaults; it should die.
 - [x] B2. `init --vault <id>` scaffolds the default vault: the global flag
   loop eats `--vault`.
-- [ ] B3. Registry reads use `IFS=$'\t' read`, which collapses empty columns:
+- [x] B3. Registry reads use `IFS=$'\t' read`, which collapses empty columns:
   `path = ""` makes `path x` print the label; empty `match_owners` shifts
   `match_paths` into it in `vaults`. `_which_confident` already uses `\037`.
 - [ ] B4. `_expand_path` only expands a leading `~`; docs/config.md promises
   `$VAR` expansion and comma-lists (`match_paths = "~/a/**,~/b/**"`) only get
   the first `~`.
-- [ ] B5. `_lint_config` accepts what docs/config.md says must hard-error:
+- [x] B5. `_lint_config` accepts what docs/config.md says must hard-error:
   `"""` strings, text after a closing quote, keys before any section,
   unterminated headers, duplicate keys, non-integer values for integer keys
   (`limit`, `cold_days`, `bloat_lines`, `stale_active_days`,
