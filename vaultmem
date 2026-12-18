@@ -1428,9 +1428,21 @@ cmd_vaults() {
 }
 
 # --- subcommand: path (bare vault root for scripts: V="$(vaultmem path <id>)") ---
+# Map the pre-registry ids (flosports, personal) to flo/jay, but only when the
+# given id is not a registered vault and the target is.
+_vault_alias() {
+	local id="$1" to=""
+	case "$id" in flosports) to=flo ;; personal) to=jay ;; esac
+	if [ -n "$to" ] && ! _vault_known "$id" && _vault_known "$to"; then
+		printf '%s' "$to"
+	else
+		printf '%s' "$id"
+	fi
+}
+
 cmd_path() {
 	local id="${1:-}"
-	case "$id" in flosports) id=flo ;; personal) id=jay ;; esac # historical aliases
+	id=$(_vault_alias "$id")
 	if _vault_known "$id"; then
 		printf '%s\n' "$(_vault_path "$id")"
 	else
@@ -4508,11 +4520,28 @@ while [ $# -gt 0 ]; do
 		;;
 	esac
 done
-case "$VAULT" in flosports) VAULT=flo ;; personal) VAULT=jay ;; esac # historical aliases
-# Resolve the selection: a known vault id, else "both" (unknown -v falls back to
-# every vault, as it did before the registry).
+# Historical aliases (flosports→flo, personal→jay) apply only when the id is not
+# itself a registered vault: the starter config names its vault `personal`, and
+# rewriting that made `-v personal` select nothing.
+VAULT=$(_vault_alias "$VAULT")
+# Resolve the selection: a known vault id, else "both". An unknown -v is an
+# error (it used to fall back to every vault, so `-v typo groom` touched all of
+# them), except on the fail-quiet hook paths and the commands that take no vault.
 SEL=both
-[ "$VAULT" != both ] && _vault_known "$VAULT" && SEL="$VAULT"
+if [ "$VAULT" != both ]; then
+	if _vault_known "$VAULT"; then
+		SEL="$VAULT"
+	else
+		case "${ARGS[0]:-}" in
+		status | sessions | verify | nudge | which | doctor | jev | judge | _jev | init | "") ;;
+		*)
+			printf 'vaultmem: unknown vault "%s" (known: %s)\n' "$VAULT" \
+				"$(printf '%s\n' "$_REG" | awk -F'\t' 'NF{printf "%s%s", sep, $1; sep=", "}')" >&2
+			exit 2
+			;;
+		esac
+	fi
+fi
 
 # Require a configured vault for commands that read one. status/sessions/
 # verify/nudge stay fail-quiet (the hook path); which/init/usage are
@@ -4541,7 +4570,15 @@ project) cmd_project "${ARGS[*]:1}" ;;
 next) cmd_next ;;
 task) cmd_task "${ARGS[@]:1}" ;;
 groom) cmd_groom "${ARGS[@]:1}" ;;
-init) cmd_init "${ARGS[1]:-}" "${ARGS[2]:-}" ;;
+init)
+	# The global flag loop consumes `--vault <id>`/`-v <id>` before cmd_init
+	# sees it, so hand the selection back explicitly.
+	if [ -z "${ARGS[1]:-}" ] && [ "$VAULT" != both ]; then
+		cmd_init --vault "$VAULT"
+	else
+		cmd_init "${ARGS[1]:-}" "${ARGS[2]:-}"
+	fi
+	;;
 resolve) cmd_resolve "${ARGS[*]:1}" ;;
 links) cmd_links "${ARGS[*]:1}" ;;
 backlinks) cmd_backlinks "${ARGS[*]:1}" ;;

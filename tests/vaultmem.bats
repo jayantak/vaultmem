@@ -4991,3 +4991,49 @@ config_with_defaults() { # $@ = extra `key = value` lines for [defaults]
   run "$OM" -v jay dangling
   [[ "$output" == *"Src.md → [[nowhere]]"* ]]
 }
+
+# --- vault selection: real ids beat historical aliases; unknown ids fail --------
+
+@test "a vault really named personal is selectable with -v and path" {
+  cat >"$VAULTMEM_CONFIG" <<CFG
+[vault.personal]
+path = "$OBS_JAY"
+
+[vault.work]
+path = "$OBS_FLO"
+CFG
+  mkdir -p "$OBS_JAY/Sessions/p1" "$OBS_FLO/Sessions/w1"
+  printf -- '---\nstatus: done\n---\n# p1\n' >"$OBS_JAY/Sessions/p1/_index.md"
+  printf -- '---\nstatus: done\n---\n# w1\n' >"$OBS_FLO/Sessions/w1/_index.md"
+  run "$OM" path personal
+  [ "$status" -eq 0 ]
+  [ "$output" = "$OBS_JAY" ]
+  run "$OM" -v personal groom --dry-run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *p1* ]]
+  [[ "$output" != *w1* ]]
+}
+
+@test "the historical personal alias still maps to jay when no vault is named personal" {
+  run "$OM" path personal
+  [ "$status" -eq 0 ]
+  [ "$output" = "$OBS_JAY" ]
+}
+
+@test "an unknown -v id is an error, not a silent all-vaults run" {
+  run "$OM" -v nosuch groom --dry-run
+  [ "$status" -eq 2 ]
+  [[ "$output" == *'unknown vault "nosuch"'* ]]
+  # The hook paths stay fail-quiet.
+  run "$OM" -v nosuch status
+  [ "$status" -eq 0 ]
+}
+
+@test "init --vault <id> scaffolds that vault, not the default one" {
+  local A="$BATS_TEST_TMPDIR/ia" B="$BATS_TEST_TMPDIR/ib"
+  printf '[vault.a]\npath = "%s"\n\n[vault.b]\npath = "%s"\n' "$A" "$B" >"$VAULTMEM_CONFIG"
+  run "$OM" init --vault b
+  [ "$status" -eq 0 ]
+  [ -f "$B/Home.md" ]
+  [ ! -e "$A" ]
+}

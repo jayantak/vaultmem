@@ -44,11 +44,11 @@ Each was reproduced against `main` at 8f7ccb9. Tick when fixed (with a bats
 regression test). Rough priority order.
 
 ### Selection, routing, config
-- [ ] B1. Hardcoded aliases `personal→jay`, `flosports→flo` (arg loop after
+- [x] B1. Hardcoded aliases `personal→jay`, `flosports→flo` (arg loop after
   parsing, and `cmd_path`). A vault really named `personal` (the starter
   config's own id) cannot be selected; `-v personal groom` acts on **every**
   vault. An unknown `-v` id silently falls back to all vaults; it should die.
-- [ ] B2. `init --vault <id>` scaffolds the default vault: the global flag
+- [x] B2. `init --vault <id>` scaffolds the default vault: the global flag
   loop eats `--vault`.
 - [ ] B3. Registry reads use `IFS=$'\t' read`, which collapses empty columns:
   `path = ""` makes `path x` print the label; empty `match_owners` shifts
