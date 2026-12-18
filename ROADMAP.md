@@ -18,12 +18,11 @@ current: tick items as they land, add what you find. Newest status first.
 - Open PR #34 (skills: route synthesis to a general-purpose reader) is Jay's;
   left alone.
 - The bug backlog below (B1–B28) is cleared, each fix with a bats regression
-  test. GitHub Actions did not run on these pushes (account billing hold), so
-  the macOS `test` and `bash32` jobs have not seen them yet: re-run CI once
-  Actions works and fix anything bash 3.2 trips on.
+  test. GitHub CI (Ubuntu, macOS, macOS bash 3.2) passed on the result.
 - Commits are authored as Jay, with no Claude author or co-author trailer
-  (Jay's rule). Some earlier Dec 2026 commits still carry Claude as author;
-  rewriting them needs a force-push, which waits on Jay.
+  (Jay's rule). On 2026-12-18 main was rewritten from 9e972a1 onward to apply
+  this to older commits too (file contents unchanged); old clones need
+  `git fetch && git reset --hard origin/main`.
 
 ## How to check before a push
 
