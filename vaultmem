@@ -484,6 +484,9 @@ cmd_status() {
 	local nudge
 	nudge=$(_groom_nudge 2>/dev/null)
 	[ -n "$nudge" ] && printf '  %s\n' "$nudge"
+	# Fail-quiet contract: exit 0 even when there is no nudge (the && above
+	# would otherwise leave status 1 as the function's exit code).
+	return 0
 }
 
 # --- subcommand: nudge (fail-quiet; for a Stop hook) ----------------------------

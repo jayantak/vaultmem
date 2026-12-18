@@ -4760,6 +4760,16 @@ run_capped() { # $1 = seconds, rest = command
   [ "$status" -eq 0 ]
 }
 
+@test "status exits 0 on a healthy vault with nothing to groom" {
+  # Regression: the last line was `[ -n "$nudge" ] && printf …`, so a vault
+  # with a Home.md and no groom nudge made the SessionStart hook exit 1.
+  printf -- '---\nschema: 1\n---\n# Home\n<!-- AGENT-INDEX:START -->\n<!-- AGENT-INDEX:END -->\n' >"$OBS_FLO/Home.md"
+  run "$OM" status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"0 indexed notes"* ]]
+  [[ "$output" != *"groom"* ]]
+}
+
 # `index` reads the primary vault's Home.md (the Agent Index) and dies without
 # one, so the smoke tests seed a minimal two-section index.
 index_fixture() {
