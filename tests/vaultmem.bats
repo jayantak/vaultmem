@@ -1814,6 +1814,16 @@ EOF
   grep -q '^schema: 1' "$OBS_JAY/Home.md"
 }
 
+@test "a session made from init's template passes doctor's schema lints" {
+  run "$OM" init --vault jay
+  [ "$status" -eq 0 ]
+  mkdir -p "$OBS_JAY/Sessions/fresh-thread"
+  sed -e 's/<thread>/fresh-thread/g' -e 's/^updated:.*/updated: 2026-12-18 10:00/' \
+    "$OBS_JAY/Templates/Session _index.md" >"$OBS_JAY/Sessions/fresh-thread/_index.md"
+  run "$OM" doctor
+  [[ "$output" != *"fresh-thread"* ]]
+}
+
 @test "init on an already-scaffolded vault does not clobber Home.md" {
   printf -- '---\nschema: 1\n---\n# Home\nMY NOTES\n<!-- AGENT-INDEX:START -->\n<!-- AGENT-INDEX:END -->\n' >"$OBS_JAY/Home.md"
   run "$OM" init --vault jay

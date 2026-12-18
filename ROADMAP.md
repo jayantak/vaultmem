@@ -107,7 +107,7 @@ regression test). Rough priority order.
   field reads empty.
 - [x] B25. A `# comment` line inside frontmatter is read as the H1
   (`_h1_glyph`, task titles).
-- [ ] B26. `init`'s `Templates/Session _index.md` fails `doctor` (NOALIAS,
+- [x] B26. `init`'s `Templates/Session _index.md` fails `doctor` (NOALIAS,
   EMPTY-BOOKMARK).
 - [x] B27. `nudge` is gated on `Home.md`, which docs/config.md does not list.
 - [x] B28. SCHEMA § Promotion lists the write order differently from the code

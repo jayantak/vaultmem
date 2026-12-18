@@ -4464,12 +4464,27 @@ EOF
 	if [ ! -e "$root/Templates/Session _index.md" ]; then
 		cat >"$root/Templates/Session _index.md" <<'EOF'
 ---
-thread: <thread-slug>
+thread: <thread>
 project:              # plain project name (no status glyph)
 status: active        # active | parked | done
+aliases: [<thread>]   # required: the file is _index.md, so [[<thread>]] resolves only through this
 updated:              # YYYY-MM-DD HH:MM (real last-touch)
 ---
-# <thread title>
+# 🟢 <thread>
+**Goal:** <one line>
+
+## Bookmark
+Last: <what just happened> · Next: <next action> · Open: <unresolved>
+
+## Pinned
+
+## Work log
+
+## Decisions
+
+## Git state
+| Repo | Branch / worktree | PR | State |
+|---|---|---|---|
 EOF
 	fi
 	printf 'Scaffolded vault "%s" at %s\n' "$id" "$root"
