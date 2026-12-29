@@ -5,7 +5,7 @@ Cursor, Copilot, and Gemini read `AGENTS.md` directly.
 
 ## What this is
 
-`vaultmem` is a single POSIX/bash script (`./vaultmem`, ~2800 lines) that
+`vaultmem` is a single POSIX/bash script (`./vaultmem`) that
 turns a plain-markdown [Obsidian](https://obsidian.md) vault into agent
 memory: search (ripgrep-backed), a curated Agent Index, a wikilink graph, and
 a Project→Session lifecycle tier with a Task backlog feeding it. No daemon, no

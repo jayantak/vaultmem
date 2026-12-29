@@ -18,8 +18,9 @@ Semantic search over a few hundred personal notes is a solution to a problem you
 don't have: ripgrep answers in sub-milliseconds, and the highest-signal entry
 points are the summaries **you** curate in `Home.md`, not embeddings. A vector
 store adds a daemon, an ingestion step, and an index that silently drifts from
-the notes. `vaultmem` keeps the notes as the single source of truth and stays
-auditable in five minutes. If plain ripgrep ever demonstrably hurts, add an FTS
+the notes. `vaultmem` keeps the notes as the single source of truth. The script
+is long, but it is one plain Bash file. You can read it end to end to see exactly
+what it does to your notes. If plain ripgrep ever demonstrably hurts, add an FTS
 cache then — not before.
 
 | | vaultmem | typical vector-DB memory (mem0, cognee, basic-memory) |
@@ -28,7 +29,7 @@ cache then — not before.
 | External DB required | No | Yes (vector store, often + SQLite) |
 | Embeddings/LLM calls to write memory | No | Usually yes |
 | Works with the Obsidian app closed | Yes | N/A — most aren't Obsidian-native |
-| Auditable in one sitting | Yes (~1900 lines, one file) | No |
+| Readable end to end | Yes (one plain Bash file) | No |
 | Semantic recall (vocabulary-mismatch queries) | No — lexical/wikilink only | Yes |
 
 ## Install
@@ -445,8 +446,8 @@ should route to.
 - **Frugality caps.** Results are bounded (`-n`, default 20); the index is
   tiered (shape → section → dump) and rows are width-capped, so output stays a
   triage pointer instead of dumping whole notes into context.
-- **Why bash.** The tool's value is that you can read it end to end in one
-  sitting and audit exactly what it does to your notes. A compiled rewrite trades
+- **Why bash.** The tool's value is that you can read it end to end and
+  audit exactly what it does to your notes. A compiled rewrite trades
   that away for performance nobody needs at this scale. The one bash pain —
   config parsing — is handled by the restricted TOML subset, zero new deps.
 
